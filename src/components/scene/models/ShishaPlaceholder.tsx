@@ -1,0 +1,210 @@
+'use client';
+// Hookah model: public/models/shisha.glb (5.03 units tall, Y-up, no textures/animations).
+// Group origin = table top (world [-1.25, 0.55, 0.7]). The model is scaled to ~1 m and turned 180° so its
+// hose fitting faces the avatar. The GLB's own hose + mouthpiece are hidden and replaced by an animated hose
+// that follows the avatar's hand. Coals use a procedural ember shader; smoke is a sprite system (Smoke.tsx).
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Html, Sparkles, useCursor, useGLTF } from '@react-three/drei';
+import {
+  CatmullRomCurve3, DoubleSide, LatheGeometry, MathUtils, Color, MeshPhysicalMaterial, MeshBasicMaterial, MeshStandardMaterial, Quaternion, TubeGeometry, Vector2, Vector3,
+  type Group, type Mesh, type MeshPhysicalMaterial as Phys, type PointLight,
+} from 'three';
+import { fromCanvas } from './holdState';
+import { usePortfolioStore } from '@/store/usePortfolioStore';
+import { SHISHA_SPECS } from '@/data/cvData';
+import Smoke from './Smoke';
+import { HOSE_REST_LOCAL, HOSE_REST_WORLD, SHISHA_POS, gripWorld, hold, mouthWorld } from './holdState';
+
+export const SHISHA_URL = '/models/shisha.glb';
+const S = 0.2;
+const PORT = new Vector3(0.071, 0.478, 0.03); // hose fitting on the shaft, group-local
+const UP = new Vector3(0, 1, 0);
+
+function mkCurve(end: Vector3) {
+  // droops from the shaft port and settles at `end` without ever dipping below it (or the table top)
+  const low = Math.max(0.03, Math.min(PORT.y, end.y) - 0.05 - Math.min(0.12, Math.abs(PORT.y - end.y) * 0.25));
+  return new CatmullRomCurve3([
+    PORT.clone(),
+    new Vector3(PORT.x + 0.14, PORT.y + 0.02, PORT.z + 0.03),
+    new Vector3((PORT.x + end.x) / 2 + 0.06, low, (PORT.z + end.z) / 2),
+    end.clone(),
+  ]);
+}
+
+function useEmber() {
+  return useMemo(() => {
+    const uniforms = { uTime: { value: 0 }, uHeat: { value: 1 } };
+    const m = new MeshStandardMaterial({ color: '#1a1512', roughness: 0.95, metalness: 0, emissive: '#ffffff', emissiveIntensity: 1 });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = uniforms.uTime;
+      sh.uniforms.uHeat = uniforms.uHeat;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vOP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying vec3 vOP; uniform float uTime; uniform float uHeat;
+float h31(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float vn(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
+  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+float n1 = vn(vOP*18.0 + vec3(0.0, uTime*0.08, 0.0));
+float n2 = vn(vOP*46.0 - vec3(uTime*0.15, 0.0, uTime*0.1));
+float cracks = smoothstep(0.6, 0.92, n1*0.65 + n2*0.5);
+float flick = 0.75 + 0.25*sin(uTime*7.0 + n1*12.0)*(0.5+0.5*sin(uTime*2.3 + n2*8.0));
+vec3 emberCol = mix(vec3(0.5,0.04,0.0), vec3(1.0,0.32,0.03), cracks);
+totalEmissiveRadiance = (emberCol * cracks * flick * 2.0 + vec3(0.12,0.015,0.0)) * uHeat;
+diffuseColor.rgb = mix(vec3(0.09,0.085,0.08), vec3(0.015,0.012,0.01), cracks);`);
+    };
+    m.customProgramCacheKey = () => 'ember-v1';
+    return { material: m, uniforms };
+  }, []);
+}
+
+export default function ShishaPlaceholder() {
+  const { scene } = useGLTF(SHISHA_URL);
+  const root = useMemo(() => scene.clone(true), [scene]);
+  const state = usePortfolioStore((s) => s.avatarState);
+  const setTarget = usePortfolioStore((s) => s.setCameraTarget);
+  const target = usePortfolioStore((s) => s.cameraTarget);
+  const [hover, setHover] = useState(false);
+  useCursor(hover);
+
+  const ember = useEmber();
+  const glass = useMemo(
+    () => new MeshPhysicalMaterial({ color: '#dfe9f5', transparent: true, opacity: 0.2, roughness: 0.03, metalness: 0, side: DoubleSide, depthWrite: false, envMapIntensity: 1.6, clearcoat: 1 }),
+    [],
+  );
+  const darkMetal = useMemo(() => new MeshStandardMaterial({ color: '#2a2d33', metalness: 0.9, roughness: 0.35 }), []);
+  const hose = useMemo(() => new MeshStandardMaterial({ color: '#141414', roughness: 0.55, metalness: 0.1 }), []);
+  const water = useRef<Mesh>(null);
+  const waterGeo = useMemo(() => {
+    const pts = [[0, 0.1], [0.72, 0.1], [0.84, 0.25], [0.75, 0.42], [0.6, 0.52], [0, 0.52]].map(([r, y]) => new Vector2(r, y));
+    return new LatheGeometry(pts, 40);
+  }, []);
+  const surface = useMemo(() => {
+    const uniforms = { uTime: { value: 0 }, uAmp: { value: 0.006 } };
+    const m = new MeshPhysicalMaterial({ color: '#cfeaf5', transparent: true, opacity: 0.5, roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 2.4, side: DoubleSide, depthWrite: false });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = uniforms.uTime; sh.uniforms.uAmp = uniforms.uAmp;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>
+uniform float uTime; uniform float uAmp;
+float wv(vec2 p){ return sin(p.x*9.0+uTime*1.7)*0.5 + sin(p.y*11.0-uTime*1.3)*0.35 + sin((p.x+p.y)*7.0+uTime*2.1)*0.25; }`)
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+{ vec2 q = position.xz; float e = 0.02;
+  float dx = (wv(q+vec2(e,0.0))-wv(q-vec2(e,0.0)))/(2.0*e)*uAmp;
+  float dz = (wv(q+vec2(0.0,e))-wv(q-vec2(0.0,e)))/(2.0*e)*uAmp;
+  objectNormal = normalize(vec3(-dx, 1.0, -dz)); }`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+transformed.y += wv(position.xz)*uAmp;`);
+    };
+    m.customProgramCacheKey = () => 'water-surface-v1';
+    return { material: m, uniforms };
+  }, []);
+  const surfaceGeo = useMemo(() => new LatheGeometry(Array.from({ length: 16 }, (_, i) => new Vector2(i * 0.04, 0.52)), 48), []);
+  const bubbles = useRef<(Mesh | null)[]>([]);
+  const hoseMesh = useRef<Mesh>(null);
+  const mouth = useRef<Mesh>(null);
+  const coalLight = useRef<PointLight>(null);
+  const group = useRef<Group>(null);
+  const goal = useMemo(() => new Vector3(), []);
+  const hoseEnd = useRef(HOSE_REST_LOCAL.clone());
+  const hoseDrawn = useRef(new Vector3(9, 9, 9));
+  const hoseGeo = useMemo(() => new TubeGeometry(mkCurve(HOSE_REST_LOCAL), 40, 0.011, 8, false), []);
+  const q = useMemo(() => new Quaternion(), []);
+
+  useEffect(() => {
+    root.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      const n = m.parent?.name ?? '';
+      m.castShadow = true;
+      m.receiveShadow = true;
+      if (n.startsWith('Flask')) { m.material = glass; m.castShadow = false; }
+      else if (n.startsWith('Rubber_pipe') || n.startsWith('Mouthpiece')) m.visible = false;
+      else if (n.includes('001')) m.material = darkMetal;
+      else if (n.startsWith('Coaloud')) m.material = ember.material;
+    });
+  }, [root, glass, darkMetal, ember]);
+
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime;
+    const inhale = state === 'inhaling';
+    ember.uniforms.uTime.value = t;
+    ember.uniforms.uHeat.value = MathUtils.damp(ember.uniforms.uHeat.value, inhale ? 2.1 : 1, 4, dt);
+    if (coalLight.current) coalLight.current.intensity = MathUtils.damp(coalLight.current.intensity, (inhale ? 3.2 : 1.1) * (0.9 + 0.1 * Math.sin(t * 9)), 6, dt);
+    surface.uniforms.uTime.value = t;
+    surface.uniforms.uAmp.value = MathUtils.damp(surface.uniforms.uAmp.value, inhale ? 0.05 : 0.008, 4, dt);
+    if (water.current) {
+      (water.current.material as Phys).emissiveIntensity = MathUtils.damp((water.current.material as Phys).emissiveIntensity, (hover ? 0.5 : 0.28) + (inhale ? 0.25 : 0), 5, dt);
+    }
+    bubbles.current.forEach((b, i) => {
+      if (!b) return;
+      const active = inhale || i < 3; // a few lazy bubbles at idle, a stream while inhaling
+      const life = (t * (inhale ? 1.5 : 0.35) + i / 14) % 1;
+      const wob = Math.sin(t * 5 + i * 2.3) * 0.02 * life;
+      b.visible = active;
+      b.position.set(0.06 * Math.sin(i * 2.1) + wob, 0.12 + life * 0.4, 0.0 + 0.06 * Math.cos(i * 2.1) + wob);
+      b.scale.setScalar((0.5 + (i % 4) * 0.28) * (0.7 + life * 0.5));
+      (b.material as MeshBasicMaterial).opacity = 0.65 * Math.min(1, (1 - life) * 4);
+    });
+    // the hose lies on the table until the avatar's hand picks it up (hold.w 0 -> 1), then follows the palm
+    goal.copy(HOSE_REST_WORLD).lerp(gripWorld, hold.w).lerp(mouthWorld, hold.m); // m: tip goes straight to his mouth
+    if (group.current) group.current.worldToLocal(goal);
+    hoseEnd.current.set(MathUtils.damp(hoseEnd.current.x, goal.x, 14, dt), MathUtils.damp(hoseEnd.current.y, goal.y, 14, dt), MathUtils.damp(hoseEnd.current.z, goal.z, 14, dt));
+    if (hoseMesh.current && hoseEnd.current.distanceTo(hoseDrawn.current) > 0.004) {
+      const curve = mkCurve(hoseEnd.current);
+      hoseMesh.current.geometry.dispose();
+      hoseMesh.current.geometry = new TubeGeometry(curve, 40, 0.011, 8, false);
+      hoseDrawn.current.copy(hoseEnd.current);
+      if (mouth.current) {
+        const tan = curve.getTangent(1);
+        mouth.current.quaternion.copy(q.setFromUnitVectors(UP, tan));
+        mouth.current.position.copy(hoseEnd.current).addScaledVector(tan, 0.035);
+      }
+    }
+  });
+
+  return (
+    <group
+      ref={group} name="shisha" position={SHISHA_POS.toArray()}
+      onClick={(e) => { e.stopPropagation(); if (!fromCanvas(e)) return; setTarget('shisha'); }}
+      onPointerOver={(e) => { e.stopPropagation(); setHover(true); }}
+      onPointerOut={() => setHover(false)}
+    >
+      <group rotation={[0, Math.PI, 0]} position={[0, 0, 0.0162]} scale={S}>
+        <primitive object={root} />
+        {/* water in the flask (model units); axis of the flask is z = 0.081 */}
+        <mesh ref={water} position={[0, 0, 0.081]} geometry={waterGeo} raycast={() => null}>
+          <meshPhysicalMaterial color="#8fcfe6" transparent opacity={0.3} emissive="#1d7a92" emissiveIntensity={0.28} roughness={0.05} metalness={0} ior={1.33} clearcoat={1} envMapIntensity={2} side={DoubleSide} depthWrite={false} />
+        </mesh>
+        <mesh position={[0, 0.003, 0.081]} geometry={surfaceGeo} material={surface.material} raycast={() => null} />
+        <group position={[0, 0, 0.081]}>
+          {Array.from({ length: 14 }).map((_, i) => (
+            <mesh key={i} ref={(m) => { bubbles.current[i] = m; }} visible={false} raycast={() => null}>
+              <sphereGeometry args={[0.03, 10, 10]} /><meshBasicMaterial color="#e8f6fb" transparent opacity={0.6} depthWrite={false} />
+            </mesh>
+          ))}
+        </group>
+      </group>
+      <pointLight ref={coalLight} position={[0, 1.12, 0]} color="#ff6a00" distance={2.2} intensity={1.1} />
+      <Sparkles count={6} scale={[0.12, 0.35, 0.12]} position={[0, 1.15, 0]} size={1.6} speed={0.7} color="#ff8a2a" opacity={0.8} />
+      <group position={[0, 1.02, 0]}>
+        <Smoke mode="bowl" count={22} drift={[0.05, 0.9, 0.02]} size={0.14} spread={0.07} rate={0.16} peak={0.5} />
+      </group>
+      <mesh ref={hoseMesh} geometry={hoseGeo} material={hose} castShadow raycast={() => null} />
+      <mesh ref={mouth} raycast={() => null} castShadow>
+        <cylinderGeometry args={[0.011, 0.016, 0.07, 14]} /><meshStandardMaterial color="#b8bcc4" metalness={0.95} roughness={0.25} />
+      </mesh>
+      {/* Html stays mounted (toggling it mounts/unmounts a React root and throws removeChild errors) */}
+      <Html position={[0, 1.2, 0]} center style={{ pointerEvents: 'none' }}>
+        <div className={`whitespace-nowrap rounded-full border border-white/10 bg-slate-950/80 px-3 py-1 text-xs text-amber-200 backdrop-blur-md transition-opacity ${hover || target === 'shisha' ? 'opacity-100' : 'opacity-0'}`}>{SHISHA_SPECS}</div>
+      </Html>
+    </group>
+  );
+}
+
+useGLTF.preload(SHISHA_URL);
