@@ -55,7 +55,6 @@ export const RUG_TOP = 0.026;
 const THIGH_LIFT = 0.11; // wrist height above the thigh centerline when the palm rests on it
 const onThigh = (side: 'Left' | 'Right', f: number, dx = 0) => (c: Ctx) => c.up[side].clone().lerp(c.knee[side], f).add(new Vector3(dx, THIGH_LIFT, 0));
 const clasped = (dx: number) => (c: Ctx) => c.knee.Left.clone().add(c.knee.Right).multiplyScalar(0.5).add(new Vector3(dx, 0.17, 0.02));
-const onBack = (side: 'Left' | 'Right') => () => new Vector3(side === 'Right' ? -0.97 : 0.77, 1.1, -0.4); // arm stretched along the couch back (world)
 const lowBetween = (dx: number) => (c: Ctx) => c.knee.Left.clone().add(c.knee.Right).multiplyScalar(0.5).add(new Vector3(dx, 0.02, 0.03)); // forearms on knees, hands hanging between them
 const POLE_L: Dir = [1.2, -0.2, -0.3], POLE_R: Dir = [-1.2, -0.2, -0.3]; // elbows out, like a guy who owns the couch
 
@@ -66,19 +65,19 @@ const POSES: PoseDef[] = [
     L: { up: [0.55, -0.04, 1], leg: [0.12, 0, 1], foot: [0.3, 0, 1], hand: onThigh('Left', 0.82), pole: POLE_L },
     R: { up: [-0.55, -0.04, 1], leg: [-0.12, 0, 1], foot: [-0.3, 0, 1], hand: onThigh('Right', 0.78), pole: POLE_R },
   },
-  { // 1: arm spread along the couch back, other hand on the knee, one leg out wide
+  { // 1: relaxed, hands on the thighs, one leg out wide, looking off to the side
     lean: [0.04, 1, -0.45], headX: 0.1, headY: -0.3,
     L: { up: [0.5, -0.04, 1], leg: [0.1, 0, 1], foot: [0.25, 0, 1], hand: onThigh('Left', 0.8), pole: POLE_L },
-    R: { up: [-0.7, -0.1, 1], leg: [-0.35, 0, 1], foot: [-0.45, 0, 1], hand: onBack('Right'), pole: [-0.3, 0.6, -1] },
+    R: { up: [-0.7, -0.1, 1], leg: [-0.35, 0, 1], foot: [-0.45, 0, 1], hand: onThigh('Right', 0.74), pole: POLE_R },
   },
   { // 2: leaning in, elbows on knees, hands hanging loose between them
     lean: [0, 1, 0.42], headX: -0.22, headY: 0.12,
     L: { up: [0.5, -0.04, 1], leg: [0.1, 0, 1], foot: [0.22, 0, 1], hand: lowBetween(0.05), pole: [1, -0.4, 0.2] },
     R: { up: [-0.5, -0.04, 1], leg: [-0.1, 0, 1], foot: [-0.22, 0, 1], hand: lowBetween(-0.05), pole: [-1, -0.4, 0.2] },
   },
-  { // 3: left arm along the back, right hand on the knee, looking toward the laptop
+  { // 3: relaxed, hands on the thighs, looking toward the laptop
     lean: [-0.04, 1, -0.4], headX: 0.1, headY: 0.3,
-    L: { up: [0.7, -0.1, 1], leg: [0.35, 0, 1], foot: [0.45, 0, 1], hand: onBack('Left'), pole: [0.3, 0.6, -1] },
+    L: { up: [0.7, -0.1, 1], leg: [0.35, 0, 1], foot: [0.45, 0, 1], hand: onThigh('Left', 0.74), pole: POLE_L },
     R: { up: [-0.5, -0.04, 1], leg: [-0.1, 0, 1], foot: [-0.25, 0, 1], hand: onThigh('Right', 0.8), pole: POLE_R },
   },
 ];
@@ -94,10 +93,13 @@ function solveArm(g: (n: string) => Bone, len: ArmLen, side: string, target: Vec
   const arm = g(`${side}Arm`), fore = g(`${side}ForeArm`), hand = g(`${side}Hand`);
   const sh = W(arm);
   const to = target.clone().sub(sh);
-  // soft reach limit: past 82 % of full extension the distance eases into the maximum (never a hard stop), so the elbow
-  // bends and straightens gradually instead of snapping when the hand passes the edge of its reach
-  const reach = (len.upper + len.fore) * 0.995, r0 = reach * 0.82, raw = to.length();
-  const dist = Math.max(0.08, raw < r0 ? raw : r0 + (reach - r0) * (1 - Math.exp(-(raw - r0) / (reach - r0))));
+  // runtime solves only: in the last 7 % of the reach the distance eases into the maximum (never a hard stop), so the elbow
+  // bends and straightens gradually instead of snapping when a moving hand passes the edge of its reach.
+  // Baked poses keep the exact clamp so a planted hand lands precisely on its target.
+  const reach = (len.upper + len.fore) * 0.995, r0 = reach * 0.93, raw = to.length();
+  const dist = stable
+    ? Math.max(0.08, raw < r0 ? raw : r0 + (reach - r0) * (1 - Math.exp(-(raw - r0) / (reach - r0))))
+    : MathUtils.clamp(raw, 0.08, reach);
   const dirT = to.normalize();
   const cosA = MathUtils.clamp((len.upper * len.upper + dist * dist - len.fore * len.fore) / (2 * len.upper * dist), -1, 1);
   const ang = Math.acos(cosA);
