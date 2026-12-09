@@ -8,7 +8,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useCursor, useGLTF } from '@react-three/drei';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
-  MathUtils, Quaternion, Vector3,
+  MathUtils, Matrix4, Quaternion, Vector3,
   type Bone, type Group, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial, type Object3D, type PointLight, type SkinnedMesh,
 } from 'three';
 import { usePortfolioStore, type AvatarState } from '@/store/usePortfolioStore';
@@ -20,7 +20,7 @@ export const AVATAR_URL = '/models/me3d.glb';
 // Hips bone sits at y=0.9 in the GLB; seat cushion top is y=0.4 on the couch.
 export const AVATAR_SCALE = 1.25;
 // Keeps the hips on the seat after scaling: seat hips y = 0.52 = 0.9*scale + offset.
-const SEAT_OFFSET = new Vector3(0, 0.52 - 0.9 * AVATAR_SCALE, -0.02);
+const SEAT_OFFSET = new Vector3(0, 0.52 - 0.9 * AVATAR_SCALE, 0.06); // slight slouch: hips forward so the reclined back (lean -0.5) rests on the backrest cushion (measured ~5 mm sink, no clipping)
 const RING: Record<AvatarState, string> = { idle: '#38bdf8', inhaling: '#ffb347', exhaling: '#fbbf77', speaking: '#a855f7', coughing: '#f87171' };
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
@@ -43,42 +43,62 @@ function aim(bone: Object3D, child: Object3D, dir: Vector3) {
 // machine picks the hose up from the table, brings it to his mouth, and puts it back (runtime IK),
 // while the fingers curl around it.
 type Dir = [number, number, number];
-type Ctx = { up: Record<string, Vector3>; knee: Record<string, Vector3> };
-interface Limbs { up: Dir; leg: Dir; foot: Dir; hand: (c: Ctx) => Vector3; pole: Dir }
-interface PoseDef { lean: Dir; L: Limbs; R: Limbs; headX: number; headY: number }
-const BONES = ['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm'] as const;
+type Ctx = { up: Record<string, Vector3>; knee: Record<string, Vector3>; sh: Record<string, Vector3> };
+// palm: world-space finger direction (f) and palm normal (n, the way the palm faces); without it the hand keeps its bind orientation
+interface Cross { onto: 'Left' | 'Right'; pole: Dir; toes: Dir }
+// cross: this leg crosses over the other one (its ankle on the other knee) instead of planting the foot on the rug
+interface Limbs { up: Dir; leg: Dir; foot: Dir; hand: (c: Ctx) => Vector3; pole: Dir; palm?: { f: Dir; n: Dir }; cross?: Cross }
+interface PoseDef { lean: Dir; L: Limbs; R: Limbs; headX: number; headY: number; horns?: boolean; headbang?: boolean }
+const BONES = ['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand'] as const;
 // stagger: torso leads, limbs follow (fraction of the transition each bone waits before starting)
-const DELAY: Record<string, number> = { Hips: 0, LeftUpLeg: 0.05, RightUpLeg: 0.1, LeftLeg: 0.12, RightLeg: 0.17, LeftFoot: 0.2, RightFoot: 0.25, LeftArm: 0.1, RightArm: 0.05, LeftForeArm: 0.2, RightForeArm: 0.15 };
+const DELAY: Record<string, number> = { Hips: 0, LeftUpLeg: 0.05, RightUpLeg: 0.1, LeftLeg: 0.12, RightLeg: 0.17, LeftFoot: 0.2, RightFoot: 0.25, LeftArm: 0.1, RightArm: 0.05, LeftForeArm: 0.2, RightForeArm: 0.15, LeftHand: 0.25, RightHand: 0.2 };
 
 /** Top surface of the rug under the couch (see RoomEnvironment); the shoes rest on it. */
 export const RUG_TOP = 0.026;
-const THIGH_LIFT = 0.11; // wrist height above the thigh centerline when the palm rests on it
-const onThigh = (side: 'Left' | 'Right', f: number, dx = 0) => (c: Ctx) => c.up[side].clone().lerp(c.knee[side], f).add(new Vector3(dx, THIGH_LIFT, 0));
-const clasped = (dx: number) => (c: Ctx) => c.knee.Left.clone().add(c.knee.Right).multiplyScalar(0.5).add(new Vector3(dx, 0.17, 0.02));
-const lowBetween = (dx: number) => (c: Ctx) => c.knee.Left.clone().add(c.knee.Right).multiplyScalar(0.5).add(new Vector3(dx, 0.02, 0.03)); // forearms on knees, hands hanging between them
-const POLE_L: Dir = [1.2, -0.2, -0.3], POLE_R: Dir = [-1.2, -0.2, -0.3]; // elbows out, like a guy who owns the couch
+const FOOT_FLEX = 0.1; // crossed foot: small lean of the toes past 90 deg to the shin, like a relaxed ankle
+const ANKLE_ON_KNEE = 0.13; // crossed leg: ankle height above the supporting knee joint (knee + both legs' thickness)
+// Reclined, the shoulders sit ~37 cm behind the hips, so the thighs are out of reach (arms would lock straight):
+// resting hands go on the stomach (~85-90 % of reach) or along the top of the backrest (~75 %).
+const hipMid = (c: Ctx) => c.up.Left.clone().add(c.up.Right).multiplyScalar(0.5);
+const onBelly = (dx: number, dy = 0.35, dz = 0.1) => (c: Ctx) => hipMid(c).add(new Vector3(dx, dy, dz));
+const drape = (side: 'Left' | 'Right') => (c: Ctx) => c.sh[side].clone().add(new Vector3(side === 'Left' ? 0.52 : -0.52, 0.04, -0.16));
+const hornsUp = (side: 'Left' | 'Right') => (c: Ctx) => c.sh[side].clone().add(new Vector3(side === 'Left' ? 0.16 : -0.16, 0.14, 0.3)); // fists up in front of the shoulders
+const BELLY_L: Dir = [1, -0.6, -0.3], BELLY_R: Dir = [-1, -0.6, -0.3]; // elbows hang out to the side, resting on the couch
+const DRAPE_L: Dir = [0.3, 0.1, -1], DRAPE_R: Dir = [-0.3, 0.1, -1]; // elbow back, so the arm lies along the top of the backrest
+const HORNS_L: Dir = [1, -1, 0.1], HORNS_R: Dir = [-1, -1, 0.1]; // elbows down and out, forearms up
+// Hand orientations (world space). Without these the hand keeps its T-pose twist relative to the forearm, which on a bent arm
+// turns the palm up/sideways and reads as gripping something.
+const PALM_BELLY = { L: { f: [-0.5, -0.85, 0] as Dir, n: [0, -0.45, -0.89] as Dir }, R: { f: [0.5, -0.85, 0] as Dir, n: [0, -0.45, -0.89] as Dir } }; // flat on the stomach, fingers angled down toward the middle
+const PALM_DRAPE = { L: { f: [1, 0, -0.25] as Dir, n: [0, -1, 0] as Dir }, R: { f: [-1, 0, -0.25] as Dir, n: [0, -1, 0] as Dir } }; // palm down on top of the backrest
+const PALM_HORNS = { L: { f: [0.15, 1, 0.15] as Dir, n: [-0.2, 0, 1] as Dir }, R: { f: [-0.15, 1, 0.15] as Dir, n: [0.2, 0, 1] as Dir } }; // fingers up, palm out toward the room
+// Crossed leg, "ankle on knee" (figure four): this leg's ankle rests on top of the other knee, its own knee pointing out to the side.
+const crossOnto = (onto: 'Left' | 'Right'): Cross => ({ onto, pole: onto === 'Right' ? [1, 0, 0] : [-1, 0, 0], toes: [0, 1, 0.35] }); // toes up and a bit toward the room
+const WIDE_L = { up: [0.55, -0.04, 1] as Dir, leg: [0.12, 0, 1] as Dir, foot: [0.3, 0, 1] as Dir };
+const WIDE_R = { up: [-0.55, -0.04, 1] as Dir, leg: [-0.12, 0, 1] as Dir, foot: [-0.3, 0, 1] as Dir };
+// supporting leg under a crossed one: straight ahead, so the crossed shin lies flat across it and the crossed knee can open out (~57 deg bend)
+const PLANT_L = { up: [0, -0.04, 1] as Dir, leg: [0.03, 0, 1] as Dir, foot: [0.12, 0, 1] as Dir };
+const PLANT_R = { up: [0, -0.04, 1] as Dir, leg: [-0.03, 0, 1] as Dir, foot: [-0.12, 0, 1] as Dir };
 
-// Wide, grounded, confident seating: knees apart, chest open, no tight-knee / head-tilt poses.
 const POSES: PoseDef[] = [
-  { // 0: wide-legged lean-back, hands resting on the knees
-    lean: [0, 1, -0.36], headX: 0.12, headY: 0,
-    L: { up: [0.55, -0.04, 1], leg: [0.12, 0, 1], foot: [0.3, 0, 1], hand: onThigh('Left', 0.82), pole: POLE_L },
-    R: { up: [-0.55, -0.04, 1], leg: [-0.12, 0, 1], foot: [-0.3, 0, 1], hand: onThigh('Right', 0.78), pole: POLE_R },
+  { // 0: "T": both arms spread along the top of the backrest, legs wide
+    lean: [0, 1, -0.5], headX: 0.22, headY: 0,
+    L: { ...WIDE_L, hand: drape('Left'), pole: DRAPE_L, palm: PALM_DRAPE.L },
+    R: { ...WIDE_R, hand: drape('Right'), pole: DRAPE_R, palm: PALM_DRAPE.R },
   },
-  { // 1: relaxed, hands on the thighs, one leg out wide, looking off to the side
-    lean: [0.04, 1, -0.45], headX: 0.1, headY: -0.3,
-    L: { up: [0.5, -0.04, 1], leg: [0.1, 0, 1], foot: [0.25, 0, 1], hand: onThigh('Left', 0.8), pole: POLE_L },
-    R: { up: [-0.7, -0.1, 1], leg: [-0.35, 0, 1], foot: [-0.45, 0, 1], hand: onThigh('Right', 0.74), pole: POLE_R },
+  { // 1: left ankle on the right knee, left arm along the backrest, right hand on the stomach
+    lean: [0, 1, -0.5], headX: 0.22, headY: 0.1,
+    L: { ...PLANT_L, cross: crossOnto('Right'), hand: drape('Left'), pole: DRAPE_L, palm: PALM_DRAPE.L },
+    R: { ...PLANT_R, hand: onBelly(-0.12), pole: BELLY_R, palm: PALM_BELLY.R },
   },
-  { // 2: leaning in, elbows on knees, hands hanging loose between them
-    lean: [0, 1, 0.42], headX: -0.22, headY: 0.12,
-    L: { up: [0.5, -0.04, 1], leg: [0.1, 0, 1], foot: [0.22, 0, 1], hand: lowBetween(0.05), pole: [1, -0.4, 0.2] },
-    R: { up: [-0.5, -0.04, 1], leg: [-0.1, 0, 1], foot: [-0.22, 0, 1], hand: lowBetween(-0.05), pole: [-1, -0.4, 0.2] },
+  { // 2: mirror: right ankle on the left knee, right arm along the backrest, left hand on the stomach
+    lean: [0, 1, -0.5], headX: 0.22, headY: -0.1,
+    L: { ...PLANT_L, hand: onBelly(0.12), pole: BELLY_L, palm: PALM_BELLY.L },
+    R: { ...PLANT_R, cross: crossOnto('Left'), hand: drape('Right'), pole: DRAPE_R, palm: PALM_DRAPE.R },
   },
-  { // 3: relaxed, hands on the thighs, looking toward the laptop
-    lean: [-0.04, 1, -0.4], headX: 0.1, headY: 0.3,
-    L: { up: [0.7, -0.1, 1], leg: [0.35, 0, 1], foot: [0.45, 0, 1], hand: onThigh('Left', 0.74), pole: POLE_L },
-    R: { up: [-0.5, -0.04, 1], leg: [-0.1, 0, 1], foot: [-0.25, 0, 1], hand: onThigh('Right', 0.8), pole: POLE_R },
+  { // 3: sitting up, rock horns with both hands, headbanging
+    lean: [0, 1, -0.22], headX: 0.05, headY: 0, horns: true, headbang: true,
+    L: { ...WIDE_L, hand: hornsUp('Left'), pole: HORNS_L, palm: PALM_HORNS.L },
+    R: { ...WIDE_R, hand: hornsUp('Right'), pole: HORNS_R, palm: PALM_HORNS.R },
   },
 ];
 type PoseQ = Record<string, Quaternion>;
@@ -121,9 +141,42 @@ function solveArm(g: (n: string) => Bone, len: ArmLen, side: string, target: Vec
   aim(fore, hand, target.clone().sub(W(fore)));
 }
 
+/** Two-bone IK for a leg: ankle of `side` onto `target`, knee bent toward `pole` (bake time only). */
+function solveLeg(g: (n: string) => Bone, thigh: number, shin: number, side: string, target: Vector3, pole: Vector3, kneecap: Vector3) {
+  const up = g(`${side}UpLeg`), knee = g(`${side}Leg`), foot = g(`${side}Foot`);
+  const to = target.clone().sub(W(up)), dist = MathUtils.clamp(to.length(), 0.1, (thigh + shin) * 0.995), dirT = to.normalize();
+  const ang = Math.acos(MathUtils.clamp((thigh * thigh + dist * dist - shin * shin) / (2 * thigh * dist), -1, 1));
+  const pl = pole.clone().normalize(); const perp = pl.sub(dirT.clone().multiplyScalar(pl.dot(dirT))).normalize();
+  aim(up, knee, dirT.clone().multiplyScalar(Math.cos(ang)).add(perp.multiplyScalar(Math.sin(ang))).normalize());
+  // the knee is a hinge: twist the thigh about its own axis so the kneecap faces away from the shin. Otherwise the shin
+  // swings out in whatever plane the minimal aim left, and the knee visibly bends sideways.
+  const axis = W(knee).sub(W(up)).normalize();
+  const flat = (v: Vector3) => v.sub(axis.clone().multiplyScalar(v.dot(axis))).normalize();
+  const cur = flat(kneecap.clone().applyQuaternion(up.getWorldQuaternion(new Quaternion())));
+  const want = flat(W(knee).sub(target)); // kneecap points opposite the shin
+  const twist = Math.atan2(cur.clone().cross(want).dot(axis), cur.dot(want));
+  const wq = new Quaternion().setFromAxisAngle(axis, twist).multiply(up.getWorldQuaternion(new Quaternion()));
+  up.quaternion.copy(up.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(wq));
+  up.updateMatrixWorld(true);
+  aim(knee, foot, target.clone().sub(W(knee)));
+}
+
+const palmBasis = (f: Vector3, n: Vector3) => {
+  const N = n.clone().normalize(), F = f.clone().sub(N.clone().multiplyScalar(f.dot(N))).normalize();
+  return new Matrix4().makeBasis(F, N, F.clone().cross(N));
+};
+/** Turn `hand` (or a foot) so its finger direction / palm normal (`frame`, in bone-local space) match the world-space `f` / `n`. */
+function orientHand(hand: Bone, frame: { f: Vector3; n: Vector3 }, f: Vector3, n: Vector3) {
+  const qw = new Quaternion().setFromRotationMatrix(palmBasis(f, n).multiply(palmBasis(frame.f, frame.n).transpose()));
+  hand.parent!.updateWorldMatrix(true, false);
+  hand.quaternion.copy(hand.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(qw));
+  hand.updateMatrixWorld(true);
+}
+
 // ---- fingers: curl angles per joint (radians) for a relaxed hand and a closed grip
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'] as const;
-const RELAX: Record<string, number[]> = { Index: [0.12, 0.2, 0.16], Middle: [0.16, 0.24, 0.18], Ring: [0.2, 0.28, 0.2], Pinky: [0.24, 0.32, 0.22], Thumb: [0.1, 0.14, 0.08] };
+const RELAX: Record<string, number[]> = { Index: [0.08, 0.12, 0.08], Middle: [0.1, 0.14, 0.1], Ring: [0.12, 0.16, 0.1], Pinky: [0.14, 0.18, 0.12], Thumb: [0.05, 0.08, 0.05] }; // nearly flat: a resting hand, not a grip
+const HORNS: Record<string, number[]> = { Index: [0, 0.03, 0], Middle: [1.35, 1.5, 1.0], Ring: [1.35, 1.5, 1.0], Pinky: [0, 0.03, 0], Thumb: [0.8, 0.7, 0.5] }; // \m/ index + pinky up, thumb over the curled middle/ring
 const GRIP: Record<string, number[]> = { Index: [1.0, 1.25, 0.85], Middle: [1.1, 1.3, 0.9], Ring: [1.15, 1.35, 0.9], Pinky: [1.2, 1.4, 0.9], Thumb: [0.55, 0.6, 0.5] };
 interface FingerJoint { bone: Bone; bind: Quaternion; axis: Vector3; side: 'Left' | 'Right'; finger: string; j: number }
 type HandTarget = 'rest' | 'table' | 'mouth' | 'lap';
@@ -158,7 +211,7 @@ export default function AvatarPlaceholder() {
   const root = useRef<Group>(null);
   const emitter = useRef<Group>(null);
   // hose handling
-  const arm = useRef({ phase: 'rest' as 'rest' | 'toHose' | 'hold' | 'toTable', t0: 0, dragUntil: 0, holdStart: 0, ikW: 0, lean: 0, push: 0, gripR: 0, cough: 0, coughArm: 0, mouthW: 0, tgt: new Vector3(), seg: { id: 'rest' as HandTarget, from: new Vector3(), t0: -9, dur: 1 }, init: false });
+  const arm = useRef({ phase: 'rest' as 'rest' | 'toHose' | 'hold' | 'toTable', t0: 0, dragUntil: 0, holdStart: 0, ikW: 0, lean: 0, push: 0, gripR: 0, cough: 0, coughArm: 0, mouthW: 0, horns: 0, bang: 0, tgt: new Vector3(), seg: { id: 'rest' as HandTarget, from: new Vector3(), t0: -9, dur: 1 }, init: false });
   const mouthPrev = useRef(new Vector3(-0.2, 1.4, 0.25));
 
   // Bake every pose once from the bind pose.
@@ -192,10 +245,12 @@ export default function AvatarPlaceholder() {
     reset();
     const floorY = W(model).y;
     const shin: Record<string, number> = {};
+    const thigh: Record<string, number> = {};
     const toeDir: Record<string, Vector3> = {};
     const ankleH: Record<string, number> = {};
     for (const s of ['Left', 'Right']) {
       shin[s] = W(g(`${s}Leg`)).distanceTo(W(g(`${s}Foot`)));
+      thigh[s] = W(g(`${s}UpLeg`)).distanceTo(W(g(`${s}Leg`)));
       lens.current[s] = { upper: W(g(`${s}Arm`)).distanceTo(W(g(`${s}ForeArm`))), fore: W(g(`${s}ForeArm`)).distanceTo(W(g(`${s}Hand`))) };
       toeDir[s] = W(g(`${s}ToeBase`)).sub(W(g(`${s}Foot`))).normalize();
       ankleH[s] = W(g(`${s}Foot`)).y - floorY; // ankle height above the sole
@@ -214,13 +269,49 @@ export default function AvatarPlaceholder() {
       joints.push({ bone, bind: bone.quaternion.clone(), axis, side, finger, j });
     }
     fingers.current = joints;
+    // each hand's finger direction and palm normal, in its own local space (from the bind pose)
+    const handFrame: Record<string, { f: Vector3; n: Vector3 } | undefined> = {};
+    for (const side of ['Left', 'Right'] as const) {
+      const hb = g(`${side}Hand`), mid = b[`${side}HandMiddle1`], idx = b[`${side}HandIndex1`], pky = b[`${side}HandPinky1`];
+      handBind.current[side] = hb.quaternion.clone();
+      if (!mid || !idx || !pky) continue;
+      const f = W(mid).sub(W(hb)).normalize(), across = W(idx).sub(W(pky));
+      const n = (side === 'Left' ? f.clone().cross(across) : across.clone().cross(f)).normalize(); // palm side
+      const inv = hb.getWorldQuaternion(new Quaternion()).invert();
+      handFrame[side] = { f: f.applyQuaternion(inv), n: n.applyQuaternion(inv) };
+    }
+
+    // each foot's toe direction and sole normal (straight down in the bind pose), in its own local space
+    const kneecap: Record<string, Vector3> = {}; // front of the knee (+z in the bind pose), in each thigh's local space
+    for (const side of ['Left', 'Right']) kneecap[side] = new Vector3(0, 0, 1).applyQuaternion(g(`${side}UpLeg`).getWorldQuaternion(new Quaternion()).invert());
+    const footFrame: Record<string, { f: Vector3; n: Vector3 } | undefined> = {};
+    for (const side of ['Left', 'Right'] as const) {
+      const inv = g(`${side}Foot`).getWorldQuaternion(new Quaternion()).invert();
+      footFrame[side] = { f: W(g(`${side}ToeBase`)).sub(W(g(`${side}Foot`))).normalize().applyQuaternion(inv), n: new Vector3(0, -1, 0).applyQuaternion(inv) };
+    }
 
     handT.current = [];
     const baked: PoseQ[] = POSES.map((def) => {
       reset();
       aim(g('Hips'), g('Spine'), v3(def.lean));
-      const ctx: Ctx = { up: {}, knee: {} };
-      for (const [s, l] of [['Left', def.L], ['Right', def.R]] as const) {
+      const ctx: Ctx = { up: {}, knee: {}, sh: {} };
+      // planted legs first: a crossed leg rests its ankle on the other (already placed) knee
+      const legs = ([['Left', def.L], ['Right', def.R]] as const).slice().sort((a, b2) => Number(!!a[1].cross) - Number(!!b2[1].cross));
+      for (const [s, l] of legs) {
+        if (l.cross) {
+          const other = ctx.knee[l.cross.onto];
+          const ankle = other.clone().add(new Vector3(l.cross.onto === 'Right' ? 0.04 : -0.04, ANKLE_ON_KNEE, -0.07)); // just above and inside the knee, on the thigh
+          solveLeg(g, thigh[s], shin[s], s, ankle, v3(l.cross.pole), kneecap[s]);
+          // flexed foot: toes point up, ~90 deg to the shin (a pointed foot along the shin line reads as ballet)
+          const shinDir = W(g(`${s}Foot`)).sub(W(g(`${s}Leg`))).normalize();
+          const toes = v3(l.cross.toes); toes.sub(shinDir.clone().multiplyScalar(toes.dot(shinDir))).normalize();
+          toes.addScaledVector(shinDir, FOOT_FLEX).normalize();
+          // sole faces across the body, toward the knee it rests on (and a little toward the room); sets the foot's roll too
+          const sole = new Vector3(l.cross.onto === 'Right' ? -1 : 1, 0, 0.3); sole.sub(toes.clone().multiplyScalar(sole.dot(toes)));
+          if (footFrame[s]) orientHand(g(`${s}Foot`), footFrame[s]!, toes, sole); else aim(g(`${s}Foot`), g(`${s}ToeBase`), toes);
+          ctx.up[s] = W(g(`${s}UpLeg`)); ctx.knee[s] = W(g(`${s}Leg`));
+          continue;
+        }
         aim(g(`${s}UpLeg`), g(`${s}Leg`), v3(l.up));
         const knee = W(g(`${s}Leg`));
         // shin: horizontal heading from the pose, vertical solved so the sole rests on the rug
@@ -235,8 +326,13 @@ export default function AvatarPlaceholder() {
         ctx.knee[s] = knee;
       }
       sync();
+      for (const s of ['Left', 'Right']) ctx.sh[s] = W(g(`${s}Arm`));
       const ht: Record<string, Vector3> = {};
-      for (const [s, l] of [['Left', def.L], ['Right', def.R]] as const) { ht[s] = l.hand(ctx); solveArm(g, lens.current[s], s, ht[s], v3(l.pole)); }
+      for (const [s, l] of [['Left', def.L], ['Right', def.R]] as const) {
+        ht[s] = l.hand(ctx); solveArm(g, lens.current[s], s, ht[s], v3(l.pole));
+        const fr = handFrame[s];
+        if (l.palm && fr) orientHand(g(`${s}Hand`), fr, v3(l.palm.f), v3(l.palm.n));
+      }
       handT.current.push({ Left: ht.Left, pole: v3(def.L.pole) });
       return capture();
     });
@@ -248,13 +344,14 @@ export default function AvatarPlaceholder() {
   }, [model]);
 
   const handT = useRef<{ Left: Vector3; pole: Vector3 }[]>([]);
+  const handBind = useRef<Record<string, Quaternion>>({});
   const tmp = useMemo(() => new Quaternion(), []);
   const hq = useMemo(() => new Quaternion(), []);
   const pq = useMemo(() => new Quaternion(), []);
   const lq = useMemo(() => new Quaternion(), []);
   const mouth = useMemo(() => new Vector3(), []);
   const goal = useMemo(() => new Vector3(), []);
-  const ctxRef = useMemo<Ctx>(() => ({ up: { Left: new Vector3(), Right: new Vector3() }, knee: { Left: new Vector3(), Right: new Vector3() } }), []);
+  const ctxRef = useMemo<Ctx>(() => ({ up: { Left: new Vector3(), Right: new Vector3() }, knee: { Left: new Vector3(), Right: new Vector3() }, sh: { Left: new Vector3(), Right: new Vector3() } }), []);
   const BASE = useMemo(() => new Vector3(-0.1, 0, 0.05), []);
 
   useFrame(({ clock }, dt) => {
@@ -308,9 +405,10 @@ export default function AvatarPlaceholder() {
       model.updateWorldMatrix(true, true);
       ctxRef.up.Left.copy(W(g('LeftUpLeg'))); ctxRef.up.Right.copy(W(g('RightUpLeg')));
       ctxRef.knee.Left.copy(W(g('LeftLeg'))); ctxRef.knee.Right.copy(W(g('RightLeg')));
+      ctxRef.sh.Left.copy(W(g('LeftArm'))); ctxRef.sh.Right.copy(W(g('RightArm')));
       const def = POSES[poseIdx.current];
       const restHand = def.R.hand(ctxRef);
-      const lapHand = onThigh('Right', 0.45)(ctxRef);
+      const lapHand = onBelly(-0.1, 0.33, 0.14)(ctxRef);
       const shoulder = W(g('RightArm'));
 
       // where is the right hand headed? One eased, deliberate move per target (no chasing, no overshoot).
@@ -350,7 +448,12 @@ export default function AvatarPlaceholder() {
       const dv = new Vector3(TABLE_DIR.x, 0, TABLE_DIR.z);
 
       // ---- spine: breathing + cough + reach lean (world-space tilt toward the target)
-      g('Spine').quaternion.copy(spineRest.current).multiply(tmp.setFromAxisAngle(AX, Math.sin(t * 1.5) * 0.012 + cough * 0.28));
+      // rock pose: horns form as the hands arrive; headbang only while he is free (not smoking/coughing)
+      const trc = trans.current, arrived = !trc.active || (t - trc.t0) / trc.dur > 0.6;
+      A.horns = d(A.horns, def.horns && !busy && arrived ? 1 : 0, 6, dt);
+      A.bang = d(A.bang, def.headbang && !busy && arrived ? 1 : 0, 3, dt);
+      const beat = Math.sin(t * 7.5); // ~1.2 nods a second: a steady headbang
+      g('Spine').quaternion.copy(spineRest.current).multiply(tmp.setFromAxisAngle(AX, Math.sin(t * 1.5) * 0.012 + cough * 0.28 + beat * 0.05 * A.bang));
       if (A.lean > 0.002) {
         const D = dv.clone().normalize();
         const axis = new Vector3(D.z, 0, -D.x);
@@ -362,9 +465,9 @@ export default function AvatarPlaceholder() {
       } else if (root.current) root.current.position.copy(BASE);
 
       // ---- head: pose look-direction + organic sway, eased
-      const tx = def.headX - A.lean * 0.2 + (state === 'coughing' ? 0.1 + cough * 0.55 : state === 'inhaling' ? -0.2 : speaking ? Math.sin(t * 7) * 0.05 : 0);
+      const tx = def.headX - A.lean * 0.2 + (beat * 0.22 + 0.06) * A.bang + (state === 'coughing' ? 0.1 + cough * 0.55 : state === 'inhaling' ? -0.2 : speaking ? Math.sin(t * 7) * 0.05 : 0);
       const ty = busy || speaking ? 0 : def.headY;
-      head.current.x = d(head.current.x, tx, 2.2, dt);
+      head.current.x = A.bang > 0.01 ? MathUtils.lerp(d(head.current.x, tx, 2.2, dt), tx, A.bang) : d(head.current.x, tx, 2.2, dt); // the nod must not be smoothed away
       head.current.y = d(head.current.y, ty, 1.6, dt);
       const sx = Math.sin(t * 0.7) * 0.02 + Math.sin(t * 1.9) * 0.008;
       const sy = Math.sin(t * 0.45 + 1) * 0.035 + Math.sin(t * 1.3) * 0.008;
@@ -385,6 +488,7 @@ export default function AvatarPlaceholder() {
 
       // ---- right arm IK (blended over the baked pose so it joins and leaves seamlessly)
       if (A.ikW > 0.002) {
+        if (handBind.current.Right) g('RightHand').quaternion.slerp(handBind.current.Right, sm(A.ikW)); // hose hand: original wrist set-up (before the palm-to-mouth pass reads it)
         const q0a = g('RightArm').quaternion.clone(), q0f = g('RightForeArm').quaternion.clone();
         // elbow flares away from the torso axis (out to the side and a little forward), so the upper arm never tucks into the chest
         const sp = W(g('Spine')), hd = W(g('Head')); hd.lerp(sp, 0.45);
@@ -423,6 +527,7 @@ export default function AvatarPlaceholder() {
         solveArm(g, lens.current.Left, 'Left', mouthNow.add(new Vector3(0.02, -0.075, 0.05)), new Vector3(1, -0.8, 0), true);
         g('LeftArm').quaternion.slerpQuaternions(q0a, g('LeftArm').quaternion.clone(), sm(A.coughArm));
         g('LeftForeArm').quaternion.slerpQuaternions(q0f, g('LeftForeArm').quaternion.clone(), sm(A.coughArm));
+        if (handBind.current.Left) g('LeftHand').quaternion.slerp(handBind.current.Left, sm(A.coughArm));
       }
 
       // ---- fingers: relaxed curl, closing around the hose; left hand makes a loose fist for the cough
@@ -430,7 +535,7 @@ export default function AvatarPlaceholder() {
       A.gripR = d(A.gripR, gripGoal, 9, dt);
       for (const f of fingers.current) {
         const w = f.side === 'Right' ? A.gripR : A.coughArm * 0.75;
-        const r = RELAX[f.finger][f.j - 1], gr = GRIP[f.finger][f.j - 1];
+        const r = MathUtils.lerp(RELAX[f.finger][f.j - 1], HORNS[f.finger][f.j - 1], A.horns), gr = GRIP[f.finger][f.j - 1];
         const idleMove = Math.sin(t * 0.8 + f.j + (f.side === 'Left' ? 1 : 0) * 2 + FINGERS.indexOf(f.finger as typeof FINGERS[number])) * 0.03 * (1 - w);
         f.bone.quaternion.copy(f.bind).multiply(tmp.setFromAxisAngle(f.axis, MathUtils.lerp(r, gr, w) + idleMove));
       }

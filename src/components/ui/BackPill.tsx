@@ -9,7 +9,7 @@ export default function BackPill() {
   return (
     <button
       onClick={() => setTarget('lounge')}
-      className="absolute left-4 top-[7.6rem] z-20 flex items-center gap-1.5 rounded-full border border-white/10 bg-[#0a1020]/85 px-4 py-2 text-sm text-slate-100 backdrop-blur-md hover:border-teal-400/60 md:left-6 md:top-24"
-    ><ArrowLeft size={14} />Back to Lounge</button>
+      className="hud-panel absolute left-3 top-[6.5rem] z-20 flex items-center gap-1.5 !rounded-full px-3.5 py-2 font-mono text-xs text-slate-200 transition hover:border-teal-400/50 hover:text-white md:left-6 md:top-24"
+    ><ArrowLeft size={13} />Back to Lounge <span className="hidden text-slate-500 md:inline">· Esc</span></button>
   );
 }

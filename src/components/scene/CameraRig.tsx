@@ -21,14 +21,15 @@ export default function CameraRig() {
   const size = useThree((s) => s.size);
   const portrait = size.width < size.height;
   const target = usePortfolioStore((s) => s.cameraTarget);
-  const setTarget = usePortfolioStore((s) => s.setCameraTarget);
+  const resetView = usePortfolioStore((s) => s.resetView);
+  const viewNonce = usePortfolioStore((s) => s.viewNonce);
 
   const first = useRef(true);
   useEffect(() => {
     // first render snaps straight to the lounge framing (no intro swoop); later changes animate
     ref.current?.setLookAt(...poseFor(target, portrait), !first.current);
     first.current = false;
-  }, [target, portrait]);
+  }, [target, portrait, viewNonce]);
 
   // keep the camera inside the room so the walls are always in view, never the void around it
   useEffect(() => {
@@ -38,10 +39,11 @@ export default function CameraRig() {
   }, [portrait]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTarget('lounge'); };
+    // Esc re-frames the lounge, also after a manual orbit (the nonce re-runs the framing effect above)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') resetView(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setTarget]);
+  }, [resetView]);
 
   return (
     <CameraControls
