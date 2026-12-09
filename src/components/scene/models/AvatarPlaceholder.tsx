@@ -14,6 +14,7 @@ import {
 import { usePortfolioStore, type AvatarState } from '@/store/usePortfolioStore';
 import Smoke from './Smoke';
 import { HOSE_REST_WORLD, fromCanvas, gripWorld, hold, mouthWorld } from './holdState';
+import { avatarProxy } from './occluders';
 
 export const AVATAR_URL = '/models/me3d.glb';
 // Hips bone sits at y=0.9 in the GLB; seat cushion top is y=0.4 on the couch.
@@ -83,21 +84,36 @@ const POSES: PoseDef[] = [
 ];
 type PoseQ = Record<string, Quaternion>;
 const smoother = (x: number) => x * x * x * (x * (x * 6 - 15) + 10);
+const sm = (x: number) => x * x * (3 - 2 * x); // eases blend weights in and out (no instant start velocity)
 const AX = new Vector3(1, 0, 0), AY = new Vector3(0, 1, 0), AZ = new Vector3(0, 0, 1);
 const W = (o: Object3D) => o.getWorldPosition(new Vector3());
 
 interface ArmLen { upper: number; fore: number }
 /** Two-bone IK: put the wrist of `side` on `target`, with the elbow bent toward `pole`. */
-function solveArm(g: (n: string) => Bone, len: ArmLen, side: string, target: Vector3, pole: Vector3) {
+function solveArm(g: (n: string) => Bone, len: ArmLen, side: string, target: Vector3, pole: Vector3, stable = false) {
   const arm = g(`${side}Arm`), fore = g(`${side}ForeArm`), hand = g(`${side}Hand`);
   const sh = W(arm);
   const to = target.clone().sub(sh);
-  const dist = MathUtils.clamp(to.length(), 0.08, (len.upper + len.fore) * 0.995);
+  // soft reach limit: past 82 % of full extension the distance eases into the maximum (never a hard stop), so the elbow
+  // bends and straightens gradually instead of snapping when the hand passes the edge of its reach
+  const reach = (len.upper + len.fore) * 0.995, r0 = reach * 0.82, raw = to.length();
+  const dist = Math.max(0.08, raw < r0 ? raw : r0 + (reach - r0) * (1 - Math.exp(-(raw - r0) / (reach - r0))));
   const dirT = to.normalize();
   const cosA = MathUtils.clamp((len.upper * len.upper + dist * dist - len.fore * len.fore) / (2 * len.upper * dist), -1, 1);
   const ang = Math.acos(cosA);
   const pl = pole.clone();
-  const perp = pl.sub(dirT.clone().multiplyScalar(pl.dot(dirT))).normalize();
+  pl.normalize();
+  const perpRaw = pl.sub(dirT.clone().multiplyScalar(pl.dot(dirT)));
+  let perp = perpRaw.clone().normalize();
+  if (stable) {
+    // when the arm points almost along the pole the elbow direction becomes ill-defined and would swing wildly:
+    // fade to "elbow hangs down" as the sideways component vanishes (smooth, so no flip)
+    const r = MathUtils.clamp((perpRaw.length() - 0.25) / 0.35, 0, 1), w = 1 - r * r * (3 - 2 * r);
+    if (w > 0) {
+      const down = AY.clone().multiplyScalar(-1); down.sub(dirT.clone().multiplyScalar(down.dot(dirT))).normalize();
+      perp = perp.multiplyScalar(1 - w).addScaledVector(down, w).normalize();
+    }
+  }
   const elbowDir = dirT.clone().multiplyScalar(Math.cos(ang)).add(perp.multiplyScalar(Math.sin(ang))).normalize();
   aim(arm, fore, elbowDir);
   aim(fore, hand, target.clone().sub(W(fore)));
@@ -140,7 +156,7 @@ export default function AvatarPlaceholder() {
   const root = useRef<Group>(null);
   const emitter = useRef<Group>(null);
   // hose handling
-  const arm = useRef({ phase: 'rest' as 'rest' | 'toHose' | 'hold' | 'toTable', t0: 0, dragUntil: 0, holdStart: 0, ikW: 0, lean: 0, gripR: 0, cough: 0, mouthW: 0, tgt: new Vector3(), seg: { id: 'rest' as HandTarget, from: new Vector3(), t0: -9, dur: 1 }, init: false });
+  const arm = useRef({ phase: 'rest' as 'rest' | 'toHose' | 'hold' | 'toTable', t0: 0, dragUntil: 0, holdStart: 0, ikW: 0, lean: 0, push: 0, gripR: 0, cough: 0, coughArm: 0, mouthW: 0, tgt: new Vector3(), seg: { id: 'rest' as HandTarget, from: new Vector3(), t0: -9, dur: 1 }, init: false });
   const mouthPrev = useRef(new Vector3(-0.2, 1.4, 0.25));
 
   // Bake every pose once from the bind pose.
@@ -247,7 +263,9 @@ export default function AvatarPlaceholder() {
     const A = arm.current;
     const speaking = state === 'speaking' && streaming;
     const idle = state === 'idle';
-    const cough = state === 'coughing' ? Math.abs(Math.sin(t * 13)) * Math.min(1, 1 + Math.sin(t * 2.2)) : 0;
+    A.cough = d(A.cough, state === 'coughing' ? 1 : 0, 5, dt); // eases in and out, so a cough never starts or stops with a jolt
+    A.coughArm = d(A.coughArm, state === 'coughing' ? 1 : 0, 2, dt); // the covering hand travels slowly: it may start far across the couch
+    const cough = sm(A.cough) * Math.pow(Math.sin(t * 11), 2) * Math.min(1, 1 + Math.sin(t * 2.2)); // sin^2: smooth at both ends of every hack
 
     // ---- hose state machine: pick it up when a drag starts, put it back once he is idle again
     if (A.phase === 'rest' && !idle && state !== 'coughing') { A.phase = 'toHose'; A.t0 = t; }
@@ -260,7 +278,8 @@ export default function AvatarPlaceholder() {
     // ---- pose sequencing: drift into a new seated pose every 8-11 s (not while smoking / coughing)
     if (P) {
       const tr = trans.current;
-      if (!busy && !tr.active && (t > nextSwitch.current || switchNow.current)) {
+      const armsFree = !busy && A.ikW < 0.01 && A.lean < 0.01 && A.coughArm < 0.01;
+      if (armsFree && !tr.active && (t > nextSwitch.current || switchNow.current)) {
         let n = poseIdx.current;
         if (switchNow.current) n = (n + 1) % P.length; // a click moves him on to the next pose
         else while (n === poseIdx.current) n = Math.floor(Math.random() * P.length);
@@ -303,24 +322,25 @@ export default function AvatarPlaceholder() {
       if (!A.init) { A.tgt.copy(restHand); A.seg = { id: 'rest', from: restHand.clone(), t0: -9, dur: 1 }; A.init = true; }
       if (wantId !== A.seg.id) {
         const dur = wantId === 'mouth' ? 1.0 : wantId === 'lap' ? 0.9 : 1.1;
-        A.seg = { id: wantId, from: A.tgt.clone(), t0: t, dur };
+        A.seg = { id: wantId, from: A.seg.id === 'rest' && A.ikW < 0.5 ? W(g('RightHand')) : A.tgt.clone(), t0: t, dur };
       }
       const goalLive = wantId === 'rest' ? restHand : wantId === 'table' ? tableWrist : wantId === 'mouth' ? mouthWrist : lapHand;
       const kSeg = MathUtils.clamp((t - A.seg.t0) / A.seg.dur, 0, 1);
       A.tgt.copy(A.seg.from).lerp(goalLive, smoother(kSeg));
       A.tgt.y += Math.sin(Math.PI * kSeg) * 0.05; // gentle arc so the hand doesn't slide through the body
       // keep the hand out of the torso: push the wrist target outside a chest capsule (spine -> lower chin)
-      if (wantId !== 'rest' && wantId !== 'lap') {
+      A.push = d(A.push, wantId === 'table' || wantId === 'mouth' ? 0.27 : 0, 6, dt);
+      if (A.push > 0.002) {
         const c0 = W(g('Spine')), c1 = W(g('Head')); c1.lerp(c0, 0.45);
         const ax = c1.clone().sub(c0), len2 = ax.lengthSq();
         const u = MathUtils.clamp(A.tgt.clone().sub(c0).dot(ax) / len2, 0, 1);
         const onAxis = c0.clone().addScaledVector(ax, u);
         const off = A.tgt.clone().sub(onAxis); off.y *= 0.3;
-        const R = 0.27, dl = off.length();
-        if (dl < R) { if (dl < 1e-4) off.set(TABLE_DIR.x, 0, TABLE_DIR.z); off.setLength(R); A.tgt.copy(onAxis).add(off).setY(A.tgt.y); }
+        const R = A.push, dl = off.length(), y0 = A.tgt.y;
+        if (dl < R) { if (dl < 1e-4) off.set(TABLE_DIR.x, 0, TABLE_DIR.z); off.setLength(R); A.tgt.copy(onAxis).add(off).setY(y0); }
       }
       const settled = A.phase === 'rest' && kSeg >= 1;
-      A.ikW = d(A.ikW, settled ? 0 : 1, 9, dt);
+      A.ikW = d(A.ikW, settled ? 0 : 1, 7, dt);
 
       // lean toward the table only while the hand is out there; fixed direction, so nothing feeds back
       const leanGoal = wantId === 'table' ? 1 : wantId === 'mouth' ? 0.12 : wantId === 'lap' ? 0.08 : 0;
@@ -370,7 +390,7 @@ export default function AvatarPlaceholder() {
         const ax0 = sp.clone().addScaledVector(axv, MathUtils.clamp(sh0.clone().sub(sp).dot(axv) / axv.lengthSq(), 0, 1));
         const out = sh0.clone().sub(ax0).setY(0); if (out.lengthSq() < 1e-6) out.set(-1, 0, 0);
         const pole = out.normalize().multiplyScalar(1).add(new Vector3(0, -0.6, 0.45));
-        solveArm(g, lens.current.Right, 'Right', A.tgt, pole);
+        solveArm(g, lens.current.Right, 'Right', A.tgt, pole, true);
         if (A.mouthW > 0.05) {
           // second pass: shift the wrist so the palm point lands exactly on the mouth, wherever he is sitting
           g('RightHand').updateWorldMatrix(true, false);
@@ -378,37 +398,36 @@ export default function AvatarPlaceholder() {
           const hd2 = HOSE_REST_WORLD.clone().sub(mouthNow); hd2.y *= 0.35; hd2.normalize();
           const holdPoint = mouthNow.clone().addScaledVector(hd2, 0.09); // palm grips the hose ~9 cm behind the mouthpiece, on the hose line
           const err = holdPoint.sub(palm); if (err.length() > 0.1) err.setLength(0.1);
-          const fix = A.tgt.clone().add(err.multiplyScalar(A.mouthW));
-          solveArm(g, lens.current.Right, 'Right', fix, pole);
+          const fix = A.tgt.clone().add(err.multiplyScalar(sm(A.mouthW)));
+          solveArm(g, lens.current.Right, 'Right', fix, pole, true);
         }
-        g('RightArm').quaternion.slerpQuaternions(q0a, g('RightArm').quaternion.clone(), A.ikW);
-        g('RightForeArm').quaternion.slerpQuaternions(q0f, g('RightForeArm').quaternion.clone(), A.ikW);
+        g('RightArm').quaternion.slerpQuaternions(q0a, g('RightArm').quaternion.clone(), sm(A.ikW));
+        g('RightForeArm').quaternion.slerpQuaternions(q0f, g('RightForeArm').quaternion.clone(), sm(A.ikW));
       }
       // ---- free left arm stays planted where its pose put it while the torso leans (no flailing)
       if (A.lean > 0.002 && handT.current[poseIdx.current]) {
         const ht = handT.current[poseIdx.current];
-        const w = MathUtils.clamp(A.lean * 4, 0, 1);
+        const w = sm(MathUtils.clamp(A.lean * 4, 0, 1));
         const q0a = g('LeftArm').quaternion.clone(), q0f = g('LeftForeArm').quaternion.clone();
         const off = new Vector3(TABLE_DIR.x, 0, TABLE_DIR.z).normalize().multiplyScalar(A.lean * 0.1);
-        solveArm(g, lens.current.Left, 'Left', ht.Left.clone().add(off), ht.pole);
+        solveArm(g, lens.current.Left, 'Left', ht.Left.clone().add(off), ht.pole, true);
         g('LeftArm').quaternion.slerpQuaternions(q0a, g('LeftArm').quaternion.clone(), w);
         g('LeftForeArm').quaternion.slerpQuaternions(q0f, g('LeftForeArm').quaternion.clone(), w);
       }
       // ---- left hand covers his mouth while he coughs
-      A.cough = d(A.cough, state === 'coughing' ? 1 : 0, 7, dt);
-      if (A.cough > 0.01) {
+      if (A.coughArm > 0.01) {
         const q0a = g('LeftArm').quaternion.clone(), q0f = g('LeftForeArm').quaternion.clone();
         const mouthNow = g('Head').localToWorld(MOUTH_LOCAL.clone());
-        solveArm(g, lens.current.Left, 'Left', mouthNow.add(new Vector3(0.02, -0.075, 0.05)), new Vector3(1, -0.8, 0));
-        g('LeftArm').quaternion.slerpQuaternions(q0a, g('LeftArm').quaternion.clone(), A.cough);
-        g('LeftForeArm').quaternion.slerpQuaternions(q0f, g('LeftForeArm').quaternion.clone(), A.cough);
+        solveArm(g, lens.current.Left, 'Left', mouthNow.add(new Vector3(0.02, -0.075, 0.05)), new Vector3(1, -0.8, 0), true);
+        g('LeftArm').quaternion.slerpQuaternions(q0a, g('LeftArm').quaternion.clone(), sm(A.coughArm));
+        g('LeftForeArm').quaternion.slerpQuaternions(q0f, g('LeftForeArm').quaternion.clone(), sm(A.coughArm));
       }
 
       // ---- fingers: relaxed curl, closing around the hose; left hand makes a loose fist for the cough
       const gripGoal = A.phase === 'hold' ? 1 : A.phase === 'toHose' ? (prog > 0.6 ? 1 : 0) : A.phase === 'toTable' ? (prog > 0.88 ? 0 : 1) : 0;
       A.gripR = d(A.gripR, gripGoal, 9, dt);
       for (const f of fingers.current) {
-        const w = f.side === 'Right' ? A.gripR : A.cough * 0.75;
+        const w = f.side === 'Right' ? A.gripR : A.coughArm * 0.75;
         const r = RELAX[f.finger][f.j - 1], gr = GRIP[f.finger][f.j - 1];
         const idleMove = Math.sin(t * 0.8 + f.j + (f.side === 'Left' ? 1 : 0) * 2 + FINGERS.indexOf(f.finger as typeof FINGERS[number])) * 0.03 * (1 - w);
         f.bone.quaternion.copy(f.bind).multiply(tmp.setFromAxisAngle(f.axis, MathUtils.lerp(r, gr, w) + idleMove));
@@ -444,6 +463,8 @@ export default function AvatarPlaceholder() {
 
   return (
     <group ref={root} name="Avatar" position={[-0.1, 0, 0.05]}>
+      {/* invisible torso + head proxy: lets the wall board hide behind him without raycasting the skinned mesh */}
+      <primitive object={avatarProxy} position={[0, 1.05, -0.2]} />
       <primitive
         object={model}
         position={SEAT_OFFSET.toArray()}

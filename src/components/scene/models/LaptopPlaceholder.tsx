@@ -3,9 +3,10 @@
 // Group origin = base bottom-center; lid hinge at the back edge; screen faces +Z in local space.
 // Default rotation.y = PI (screen faces the avatar); flipped = 0 (screen faces the camera at +Z).
 // To use a real model, replace this with laptop.glb and keep the Html screen anchored on the lid.
+import StableHtml from './StableHtml';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
-import { Html, RoundedBox, useCursor } from '@react-three/drei';
+import { RoundedBox, useCursor } from '@react-three/drei';
 import gsap from 'gsap';
 import { Matrix4, Quaternion, Vector3, type Group, type InstancedMesh } from 'three';
 import { fromCanvas } from './holdState';
@@ -112,9 +113,9 @@ export default function LaptopPlaceholder() {
         <mesh position={[0, 0.5115, 0.0066]}><planeGeometry args={[0.085, 0.015]} /><meshBasicMaterial color="#020203" /></mesh>
         <mesh position={[0, 0.5125, 0.0068]}><circleGeometry args={[0.0016, 12]} /><meshBasicMaterial color="#1b2a3a" /></mesh>
         {!mobile && (
-          <Html transform occlude position={[0, 0.285, 0.0075]} distanceFactor={1.03}>
+          <StableHtml transform occlude={[]} position={[0, 0.285, 0.0075]} distanceFactor={1.03}>
             <div className={`h-[175px] w-[280px] overflow-hidden rounded-sm bg-slate-950 text-slate-200 transition-opacity ${flipped ? 'opacity-100' : 'pointer-events-none opacity-0'}`}><LaptopScreen compact /></div>
-          </Html>
+          </StableHtml>
         )}
       </group>
       <pointLight position={[0, 0.3, 0.35]} color="#7dd3fc" intensity={0.9} distance={1.6} />

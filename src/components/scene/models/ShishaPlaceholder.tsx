@@ -3,9 +3,10 @@
 // Group origin = table top (world [-1.25, 0.55, 0.7]). The model is scaled to ~1 m and turned 180° so its
 // hose fitting faces the avatar. The GLB's own hose + mouthpiece are hidden and replaced by an animated hose
 // that follows the avatar's hand. Coals use a procedural ember shader; smoke is a sprite system (Smoke.tsx).
+import StableHtml from './StableHtml';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html, Sparkles, useCursor, useGLTF } from '@react-three/drei';
+import { Sparkles, useCursor, useGLTF } from '@react-three/drei';
 import {
   CatmullRomCurve3, DoubleSide, LatheGeometry, MathUtils, Color, MeshPhysicalMaterial, MeshBasicMaterial, MeshStandardMaterial, Quaternion, TubeGeometry, Vector2, Vector3,
   type Group, type Mesh, type MeshPhysicalMaterial as Phys, type PointLight,
@@ -200,9 +201,9 @@ transformed.y += wv(position.xz)*uAmp;`);
         <cylinderGeometry args={[0.011, 0.016, 0.07, 14]} /><meshStandardMaterial color="#b8bcc4" metalness={0.95} roughness={0.25} />
       </mesh>
       {/* Html stays mounted (toggling it mounts/unmounts a React root and throws removeChild errors) */}
-      <Html position={[0, 1.2, 0]} center style={{ pointerEvents: 'none' }}>
+      <StableHtml position={[0, 1.2, 0]} center style={{ pointerEvents: 'none' }}>
         <div className={`whitespace-nowrap rounded-full border border-white/10 bg-slate-950/80 px-3 py-1 text-xs text-amber-200 backdrop-blur-md transition-opacity ${hover || target === 'shisha' ? 'opacity-100' : 'opacity-0'}`}>{SHISHA_SPECS}</div>
-      </Html>
+      </StableHtml>
     </group>
   );
 }
