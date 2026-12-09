@@ -134,7 +134,7 @@ function Headphones() {
   // standing on the shelf: band arcs over, cups at the ends
   return (
     <group>
-      <mesh position={[0, 0.095, 0]} rotation={[0, 0, 0]} castShadow><torusGeometry args={[0.075, 0.009, 8, 28, Math.PI]} /><Mat c={BLACK} r={0.7} /></mesh>
+      <mesh position={[0, 0.075, 0]} castShadow><torusGeometry args={[0.075, 0.009, 8, 28, Math.PI]} /><Mat c={BLACK} r={0.7} /></mesh>
       {[-1, 1].map((sx) => (
         <group key={sx} position={[sx * 0.075, 0.045, 0]}>
           <mesh rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[0.045, 0.045, 0.03, 22]} /><Mat c={DARK} r={0.5} m={0.4} /></mesh>

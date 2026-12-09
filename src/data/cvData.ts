@@ -7,7 +7,7 @@ export const PROFILE = {
   location: 'Timișoara, Romania',
   email: 'raul.moraru24@gmail.com',
   linkedin: 'https://linkedin.com/in/raul-moraru-4b77871bb',
-  github: '', // TODO: paste your GitHub URL; the GitHub icon in the top bar appears once this is set
+  github: 'https://github.com/raulmoraru',
   pdf: '/Raul_Moraru_CV.pdf',
 };
 
@@ -62,6 +62,7 @@ Education: B.Sc. Computer Science (Systems Engineering), Politehnica University 
 `.trim();
 
 export const SYSTEM_PROMPT = `You are the AI version of ${PROFILE.name}, a senior-minded frontend engineer chilling in his 3D shisha lounge. Tone: confident, chill, direct, technical. No corporate fluff. Keep answers under ~150 words unless asked for depth.
+Speak directly, like a sharp senior engineer in conversation. NEVER write roleplay or stage directions: no asterisk actions such as *takes a drag*, *exhales*, *leans back*, *smiles*, and no bracketed actions. The 3D avatar already acts those out. Use markdown only for substance: short bullet lists and \`inline code\` for tech terms.
 Answer ONLY from the CV facts below. If something is not covered, say so plainly and suggest emailing ${PROFILE.email}. Never invent employers, metrics or dates.
 
 CV FACTS:
@@ -74,17 +75,13 @@ export const STARTER_PROMPTS = [
   'Why should we hire you?',
 ];
 
-export const QUICK_STATS = [
-  '5+ years in enterprise web',
-  'React / TypeScript',
-  'AI dev tooling & agents',
-  '83k+ legacy lines retired',
-  '11 repos, frontend to backend',
+export const QUICK_STATS: { value: string; label: string }[] = [
+  { value: '5+ Years', label: 'Enterprise Frontend' },
+  { value: 'React / TS', label: 'Core Architecture' },
+  { value: 'AI Tooling', label: 'Agents & Orchestration' },
+  { value: '83k+ LOC', label: 'Legacy Code Retired' },
+  { value: '11 Repos', label: 'Full-Stack Delivery' },
 ];
 
-export const GREETING = {
-  lead: "Hey there! I'm Raul.",
-  body: ' Ask me anything about my frontend architecture, AI tooling, or the projects I ship.',
-  action: '*takes a drag*',
-  ask: 'What do you want to know?',
-};
+// No stage directions (*takes a drag*): the avatar already acts those out in 3D.
+export const GREETING = "Hey, I'm Raul. Ask me anything about my frontend architecture, AI dev workflows, or the systems I've built—or click around the room to explore.";

@@ -1,94 +1,79 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { History, Send } from 'lucide-react';
+import { ArrowUp, ChevronUp, Sparkles } from 'lucide-react';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 import { STARTER_PROMPTS } from '@/data/cvData';
+import { sendMessage } from '@/lib/chat';
+import MessageList from './MessageList';
 
 const EMOJI = ['💼', '⚡', '🐛', '🚀'];
-const uid = () => Math.random().toString(36).slice(2);
 
-async function sendMessage(text: string) {
-  const s = usePortfolioStore.getState();
-  if (s.isStreaming || !text.trim()) return;
-  s.addMessage({ id: uid(), role: 'user', content: text });
-  const aid = uid();
-  s.addMessage({ id: aid, role: 'assistant', content: '' });
-  s.setAvatarState('inhaling');
-  s.setStreaming(true);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let first = true;
-  try {
-    const history = usePortfolioStore.getState().messages.filter((m) => m.id !== aid).map(({ role, content }) => ({ role, content }));
-    const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) });
-    if (!res.ok || !res.body) throw new Error('bad response');
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (first) {
-        first = false;
-        usePortfolioStore.getState().setAvatarState('exhaling');
-        timer = setTimeout(() => {
-          if (usePortfolioStore.getState().isStreaming) usePortfolioStore.getState().setAvatarState('speaking');
-        }, 900);
-      }
-      usePortfolioStore.getState().appendToMessage(aid, dec.decode(value, { stream: true }));
-    }
-  } catch {
-    usePortfolioStore.getState().appendToMessage(aid, 'Connection dropped. Try again.');
-  } finally {
-    clearTimeout(timer);
-    usePortfolioStore.getState().setStreaming(false);
-    usePortfolioStore.getState().setAvatarState('idle');
-  }
-}
-
+/**
+ * Bottom command dock. Desktop: starter prompts + input, centered; the prompts tuck away after the first message.
+ * Mobile (< md): a bottom sheet (max 42vh) that also carries the conversation, so the upper ~58vh stays clear for the room.
+ */
 export default function ChatOverlay() {
-  const messages = usePortfolioStore((s) => s.messages);
+  const count = usePortfolioStore((s) => s.messages.length);
   const isStreaming = usePortfolioStore((s) => s.isStreaming);
   const [input, setInput] = useState('');
-  const [showHistory, setShowHistory] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [messages]);
+  const [showPrompts, setShowPrompts] = useState(true);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const started = count > 0;
+  useEffect(() => { if (started) setShowPrompts(false); else setShowPrompts(true); }, [started]);
+  useEffect(() => { if (count) setSheetOpen(true); }, [count]);
 
-  const submit = () => { const t = input; setInput(''); void sendMessage(t); };
-  const started = messages.length > 0;
+  const send = (t: string) => { if (!t.trim() || isStreaming) return; setInput(''); void sendMessage(t); };
 
   return (
     <section
       aria-label="Chat with Raul's AI"
-      className="absolute inset-x-0 bottom-0 z-10 flex max-h-[42vh] flex-col gap-2 border-t border-white/10 bg-[#0a1020]/80 p-3 backdrop-blur-md md:inset-x-auto md:bottom-6 md:left-1/2 md:max-h-[60vh] md:w-[min(680px,92vw)] md:-translate-x-1/2 md:rounded-2xl md:border md:p-4"
+      className="hud-panel absolute inset-x-0 bottom-0 z-10 flex max-h-[42vh] flex-col gap-2.5 rounded-b-none p-3 md:inset-x-auto md:bottom-6 md:left-1/2 md:max-h-none md:w-full md:max-w-2xl md:-translate-x-1/2 md:gap-3 md:rounded-[20px] md:border-0 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none md:pointer-events-none md:[&>*]:pointer-events-auto"
     >
+      {/* mobile: conversation inside the sheet */}
       {started && (
-        <div className={`min-h-0 flex-1 space-y-2 overflow-y-auto text-sm ${showHistory ? '' : 'md:hidden'}`}>
-          {messages.map((m) => (
-            <div key={m.id} className={m.role === 'user' ? 'ml-10 rounded-lg bg-teal-400/15 p-2 text-teal-50' : 'mr-10 rounded-lg bg-white/5 p-2 text-slate-200'}>
-              {m.content || <span className="text-slate-500">…</span>}
-            </div>
-          ))}
-          <div ref={end} />
+        <div className="flex min-h-0 flex-col md:hidden">
+          <button onClick={() => setSheetOpen((v) => !v)} className="mx-auto mb-1 flex items-center gap-1 font-mono text-[11px] text-slate-500" aria-expanded={sheetOpen}>
+            <span className="h-1 w-8 rounded-full bg-white/15" />
+            <ChevronUp size={12} className={`transition-transform ${sheetOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {sheetOpen && <MessageList className="min-h-0 flex-1 px-1" />}
         </div>
       )}
-      <div className={`grid grid-cols-2 justify-items-center gap-2 ${started ? 'hidden md:grid' : ''}`}>
+      {!started && <p className="px-1 text-[13px] leading-snug text-slate-300 md:hidden">Ask me about my architecture, AI workflows, or the systems I've built.</p>}
+
+      {/* starter prompts: grid before the first message, tucked behind a chip afterwards */}
+      {started && (
+        <button
+          onClick={() => setShowPrompts((v) => !v)} aria-expanded={showPrompts}
+          className="hidden w-fit items-center gap-1.5 self-center rounded-full border border-white/10 bg-slate-900/75 px-3 py-1 font-mono text-[11px] text-slate-400 backdrop-blur-xl transition hover:border-teal-400/40 hover:text-white md:flex"
+        ><Sparkles size={11} />Suggested prompts<ChevronUp size={11} className={`transition-transform ${showPrompts ? '' : 'rotate-180'}`} /></button>
+      )}
+      <div className={`grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-2 ${showPrompts ? '' : 'hidden'} ${started ? 'max-md:hidden' : ''}`}>
         {STARTER_PROMPTS.map((p, i) => (
           <button
-            key={p} onClick={() => void sendMessage(p)} disabled={isStreaming}
-            className="w-full rounded-full border border-white/10 bg-white/5 px-3 py-2 text-left text-xs text-slate-100 transition hover:border-teal-400/60 hover:bg-white/10 disabled:opacity-50 md:px-4 md:text-sm"
-          ><span aria-hidden className="mr-1.5">{EMOJI[i]}</span>{p}</button>
+            key={p} onClick={() => send(p)} disabled={isStreaming} title={p}
+            className="flex min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-slate-900/75 px-3.5 py-1.5 text-left text-xs md:py-2 text-slate-300 backdrop-blur-xl transition-all hover:border-teal-400/40 hover:bg-slate-800/90 hover:text-white disabled:opacity-50"
+          ><span aria-hidden>{EMOJI[i]}</span><span className="truncate">{p}</span></button>
         ))}
       </div>
-      <div className="flex gap-2">
-        <input
-          value={input} onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
-          disabled={isStreaming} placeholder="Ask Raul about his engineering experience..." aria-label="Message"
-          className="min-w-0 flex-1 rounded-xl border-2 border-teal-400/60 bg-[#0b1220] px-4 py-3 text-sm text-slate-100 shadow-[0_0_20px_rgba(45,212,191,0.2)] outline-none placeholder:text-slate-500 focus:border-teal-300 disabled:opacity-60"
-        />
-        {started && (
-          <button onClick={() => setShowHistory((v) => !v)} aria-label="Toggle conversation history" aria-pressed={showHistory} className="hidden rounded-xl border border-white/10 px-3 text-slate-300 hover:text-white md:block"><History size={16} /></button>
-        )}
-        <button onClick={submit} disabled={isStreaming || !input.trim()} aria-label="Send" className="rounded-xl bg-teal-400 px-4 text-slate-950 disabled:opacity-40"><Send size={16} /></button>
+
+      <div>
+        <form
+          onSubmit={(e) => { e.preventDefault(); send(input); }}
+          className="flex items-center gap-2 rounded-2xl border border-white/10 bg-[#0b0f19]/85 p-1.5 pl-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-xl transition focus-within:border-teal-400/60 focus-within:ring-2 focus-within:ring-teal-400/15"
+        >
+          <input
+            ref={field} value={input} onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') field.current?.blur(); }}
+            disabled={isStreaming} placeholder={isStreaming ? 'Raul is answering…' : 'Ask Raul about his engineering experience…'} aria-label="Message"
+            className="min-w-0 flex-1 bg-transparent py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500 disabled:opacity-60"
+          />
+          <button type="submit" disabled={isStreaming || !input.trim()} aria-label="Send" className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-400 text-slate-950 transition hover:bg-teal-300 disabled:bg-white/10 disabled:text-slate-500"><ArrowUp size={16} /></button>
+        </form>
+        <p className="mt-1.5 hidden text-center text-[11px] text-slate-400 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)] md:block">
+          <kbd className="font-mono">Enter</kbd> to send · Press <kbd className="rounded border border-white/10 px-1 font-mono">ESC</kbd> to reset view
+        </p>
       </div>
     </section>
   );

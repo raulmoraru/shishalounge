@@ -21,8 +21,18 @@ interface PortfolioState {
   messages: ChatMessage[];
   addMessage: (m: ChatMessage) => void;
   appendToMessage: (id: string, chunk: string) => void;
+  clearMessages: () => void;
   isStreaming: boolean;
   setStreaming: (v: boolean) => void;
+  /** HUD: hide the side cards (Snapshot + Conversation) for an unobstructed view of the room. */
+  sideCardsCollapsed: boolean;
+  toggleSideCards: () => void;
+  /** Mobile only: the Snapshot card, opened from the top bar's Stats chip. */
+  statsOpen: boolean;
+  setStatsOpen: (v: boolean) => void;
+  /** Bumped by Esc: the camera rig re-frames the current target, even after a manual orbit in the lounge. */
+  viewNonce: number;
+  resetView: () => void;
 }
 
 let seq = 0, clicks = 0, lastClick = 0;
@@ -65,6 +75,13 @@ export const usePortfolioStore = create<PortfolioState>()((set, get) => ({
   addMessage: (m) => set((s) => ({ messages: [...s.messages, m] })),
   appendToMessage: (id, chunk) =>
     set((s) => ({ messages: s.messages.map((m) => (m.id === id ? { ...m, content: m.content + chunk } : m)) })),
+  clearMessages: () => set((s) => (s.isStreaming ? {} : { messages: [] })),
   isStreaming: false,
   setStreaming: (isStreaming) => set({ isStreaming }),
+  sideCardsCollapsed: false,
+  toggleSideCards: () => set((s) => ({ sideCardsCollapsed: !s.sideCardsCollapsed })),
+  statsOpen: false,
+  setStatsOpen: (statsOpen) => set({ statsOpen }),
+  viewNonce: 0,
+  resetView: () => set((s) => ({ cameraTarget: 'lounge', isLaptopFlipped: false, viewNonce: s.viewNonce + 1, activeModal: s.activeModal === 'laptop-mobile' ? 'none' : s.activeModal })),
 }));

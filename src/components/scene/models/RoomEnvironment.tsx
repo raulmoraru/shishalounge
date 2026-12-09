@@ -1,14 +1,18 @@
 'use client';
 // Placeholder for room-static.glb. Keep the clickable "poster" node in the GLB (camera target 'poster').
 // Dressing (lamp, plants, shelf, window, cushions, rug) are plain primitives so they can be baked into the GLB later.
+import StableHtml from './StableHtml';
 import { useState } from 'react';
-import { Html, RoundedBox, useCursor } from '@react-three/drei';
+import { RoundedBox, useCursor } from '@react-three/drei';
 import { useMemo } from 'react';
 import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three';
 import { fromCanvas } from './holdState';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 import { TECH_STACK, PROFILE } from '@/data/cvData';
 import CameraGear from './CameraGear';
+import PcSetup from './PcSetup'
+import MonsterCan from './MonsterCan'
+import { avatarOccluder } from './occluders';
 
 const Mat = ({ c, r = 0.9, m = 0, e, ei = 0 }: { c: string; r?: number; m?: number; e?: string; ei?: number }) => (
   <meshStandardMaterial color={c} roughness={r} metalness={m} emissive={e ?? '#000'} emissiveIntensity={ei} />
@@ -64,13 +68,13 @@ function NightWindow() {
   return (
     <group position={[2.8, 2.0, -1.24]}>
       <mesh><boxGeometry args={[1.5, 1.7, 0.06]} /><Mat c="#1a1428" /></mesh>
-      <mesh position={[0, 0, 0.035]}><planeGeometry args={[1.34, 1.54]} /><meshStandardMaterial color="#241a52" emissive="#5b3fd1" emissiveIntensity={0.9} roughness={0.2} /></mesh>
-      <mesh position={[0, 0, 0.045]}><boxGeometry args={[0.03, 1.54, 0.01]} /><Mat c="#1a1428" /></mesh>
-      <mesh position={[0, 0, 0.045]}><boxGeometry args={[1.34, 0.03, 0.01]} /><Mat c="#1a1428" /></mesh>
-      <mesh position={[0, 0.85, 0.05]}><boxGeometry args={[1.5, 0.025, 0.025]} /><Mat {...neon} /></mesh>
-      <mesh position={[0, -0.85, 0.05]}><boxGeometry args={[1.5, 0.025, 0.025]} /><Mat {...neon} /></mesh>
-      <mesh position={[-0.75, 0, 0.05]}><boxGeometry args={[0.025, 1.7, 0.025]} /><Mat {...neon} /></mesh>
-      <mesh position={[0.75, 0, 0.05]}><boxGeometry args={[0.025, 1.7, 0.025]} /><Mat {...neon} /></mesh>
+      <mesh position={[0, 0, 0.031]}><planeGeometry args={[1.34, 1.54]} /><meshStandardMaterial color="#241a52" emissive="#5b3fd1" emissiveIntensity={0.9} roughness={0.2} /></mesh>
+      <mesh position={[0, 0, 0.036]}><boxGeometry args={[0.03, 1.54, 0.01]} /><Mat c="#1a1428" /></mesh>
+      <mesh position={[0, 0, 0.0365]}><boxGeometry args={[1.34, 0.03, 0.01]} /><Mat c="#1a1428" /></mesh>
+      <mesh position={[0, 0.85, 0.04]}><boxGeometry args={[1.5, 0.025, 0.025]} /><Mat {...neon} /></mesh>
+      <mesh position={[0, -0.85, 0.04]}><boxGeometry args={[1.5, 0.025, 0.025]} /><Mat {...neon} /></mesh>
+      <mesh position={[-0.75, 0, 0.04]}><boxGeometry args={[0.025, 1.7, 0.025]} /><Mat {...neon} /></mesh>
+      <mesh position={[0.75, 0, 0.04]}><boxGeometry args={[0.025, 1.7, 0.025]} /><Mat {...neon} /></mesh>
       <pointLight position={[0, 0, 0.9]} color="#8b5cf6" intensity={6} distance={6} />
     </group>
   );
@@ -126,10 +130,11 @@ export default function RoomEnvironment() {
       <mesh position={[0, 4.05, 3]}><boxGeometry args={[12, 0.1, 10]} /><Mat c="#1a1424" /></mesh>
       <Shelf />
       <CameraGear />
+      <PcSetup />
       <NightWindow />
       <HangingLamp />
       <Plant position={[-3.2, 0, -0.7]} scale={1.8} leaves={11} />
-      <Plant position={[3.5, 0, -0.5]} scale={1.6} leaves={10} color="#2c7a5a" />
+      <Plant position={[3.95, 0, 0.75]} scale={1.5} leaves={10} color="#2c7a5a" />
       {/* rug */}
       <mesh position={[0.5, 0.008, 1.0]} receiveShadow><boxGeometry args={[2.8, 0.016, 2.3]} /><Mat c="#6b4a3a" /></mesh>
       <mesh position={[0.5, 0.018, 1.0]} receiveShadow><boxGeometry args={[2.6, 0.016, 2.1]} /><Mat c="#3a2b4f" /></mesh>
@@ -160,13 +165,15 @@ export default function RoomEnvironment() {
         {[[-0.58, -0.33], [0.58, -0.33], [-0.58, 0.33], [0.58, 0.33]].map(([x, z], i) => (
           <mesh key={i} position={[x, 0.2, z]}><boxGeometry args={[0.06, 0.4, 0.06]} /><Mat c="#4a3322" /></mesh>
         ))}
-        <mesh position={[-0.5, 0.5, -0.1]} castShadow><cylinderGeometry args={[0.04, 0.035, 0.09, 16]} /><Mat c="#e5e7eb" r={0.4} /></mesh>
+        <mesh position={[-0.5, 0.49, -0.1]} castShadow><cylinderGeometry args={[0.04, 0.035, 0.09, 16]} /><Mat c="#e5e7eb" r={0.4} /></mesh>
+        <MonsterCan position={[-0.1, 0.445, 0.24]} rotationY={0.8} />
         <mesh position={[-0.42, 0.46, 0.2]} rotation={[0, 0.3, 0]} castShadow><boxGeometry args={[0.24, 0.035, 0.17]} /><Mat c="#1d4ed8" r={0.7} /></mesh>
         <mesh position={[-0.42, 0.49, 0.2]} rotation={[0, 0.1, 0]} castShadow><boxGeometry args={[0.22, 0.03, 0.16]} /><Mat c="#be185d" r={0.7} /></mesh>
       </group>
       {/* side table (shisha) */}
       <group name="SideTable" position={[-1.25, 0, 0.7]}>
         <mesh position={[0, 0.5, 0]} castShadow receiveShadow><cylinderGeometry args={[0.3, 0.3, 0.05, 24]} /><Mat c="#5a3b28" r={0.5} /></mesh>
+        <MonsterCan position={[0.2, 0.525, 0.12]} rotationY={2.2} />
         <mesh position={[0, 0.25, 0]}><cylinderGeometry args={[0.04, 0.04, 0.5, 12]} /><Mat c="#222" /></mesh>
         <mesh position={[0, 0.02, 0]}><cylinderGeometry args={[0.22, 0.22, 0.04, 24]} /><Mat c="#222" /></mesh>
       </group>
@@ -178,9 +185,9 @@ export default function RoomEnvironment() {
         onPointerOut={() => setHover(false)}
       >
         <mesh><boxGeometry args={[1.8, 1.1, 0.04]} /><Mat c="#0f172a" e={hover ? '#a855f7' : '#000'} ei={hover ? 0.6 : 0} /></mesh>
-        <mesh position={[0, 0, 0.022]}><planeGeometry args={[1.76, 1.076]} /><meshBasicMaterial map={posterTex} toneMapped={false} /></mesh>
+        <mesh position={[0, 0, 0.0205]}><planeGeometry args={[1.76, 1.076]} /><meshBasicMaterial map={posterTex} toneMapped={false} /></mesh>
         <mesh position={[0, 0, -0.01]}><boxGeometry args={[1.9, 1.2, 0.02]} /><Mat c="#5a3d2b" r={0.6} /></mesh>
-        <Html transform occlude position={[0, 0, 0.03]} distanceFactor={1.15}>
+        <StableHtml transform occlude={[avatarOccluder]} position={[0, 0, 0.03]} distanceFactor={1.15}>
           <div className={`w-[420px] select-none rounded-md bg-slate-950/90 p-4 text-slate-200 transition-opacity ${target === 'poster' ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
             <p className="mb-2 text-sm font-semibold text-violet-300">Stack & architecture</p>
             {Object.entries(TECH_STACK).map(([k, v]) => (
@@ -188,7 +195,7 @@ export default function RoomEnvironment() {
             ))}
             <p className="mt-2 text-[11px] text-slate-400">83k+ legacy lines retired · 11 repos · 0 downtime</p>
           </div>
-        </Html>
+        </StableHtml>
       </group>
     </group>
   );

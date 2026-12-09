@@ -67,7 +67,7 @@ function mockAnswer(q: string): string {
   if (/architect|frontend/.test(s))
     return 'Architecture is my home turf. I was the frontend owner for MetaDefender Software Supply Chain and led a ground-up v2 rewrite in React and TypeScript, retiring 83,000+ lines of legacy code with zero production downtime. I also worked on the md-ui-shell micro-frontend kit and the shared design system, so I think in boundaries: shared shell, reusable components, predictable state and API layers.';
   if (/stack|tech|skill/.test(s))
-    return 'React, TypeScript, Angular, SCSS and modern JS on the frontend. Micro-frontends, state management and client-side caching for architecture. On the platform side: REST APIs, ABAC/RBAC, DB migrations, Vitest, CI/CD. Lately a lot of AI tooling: agent skills, orchestrators, Claude Code and Cursor.';
+    return 'My core stack, by layer:\n- **Frontend:** `React`, `TypeScript`, `Angular`, SCSS, modern JS\n- **Architecture:** micro-frontends, state management, client-side caching\n- **Platform:** REST APIs, `ABAC`/`RBAC`, DB migrations, `Vitest`, CI/CD\n- **AI tooling:** agent skills, orchestrators, `Claude Code`, Cursor';
   if (/hard|problem|difficult|challenge/.test(s))
     return 'The rewrite. Replacing a large production UI without downtime means shipping v2 in slices while keeping v1 honest, then deleting 83k+ lines once parity is proven. A close second was the signed one-click OS update daemon: UI, backend and daemon all have to agree on trust.';
   if (/hire|why|strength/.test(s))
