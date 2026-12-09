@@ -7,7 +7,7 @@ export const PROFILE = {
   location: 'Timișoara, Romania',
   email: 'raul.moraru24@gmail.com',
   linkedin: 'https://linkedin.com/in/raul-moraru-4b77871bb',
-  github: '', // TODO: paste your GitHub URL; the GitHub icon in the top bar appears once this is set
+  github: 'https://github.com/raulmoraru',
   pdf: '/Raul_Moraru_CV.pdf',
 };
 
