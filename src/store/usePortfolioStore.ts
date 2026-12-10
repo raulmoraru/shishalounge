@@ -64,7 +64,7 @@ export const usePortfolioStore = create<PortfolioState>()((set, get) => ({
       }, ms);
     };
     if (clicks >= 2) { clicks = 0; step('coughing', 3000); }
-    else step('inhaling', 3400, () => step('exhaling', 2600));
+    else step('inhaling', 2400, () => step('exhaling', 2600)); // hose already in hand: 0.65 s lift + 1.2 s at the lips
   },
   isLaptopFlipped: false,
   laptopTab: 'Experience',

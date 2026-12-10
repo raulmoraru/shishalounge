@@ -11,6 +11,8 @@ export const gripWorld = new Vector3(-0.5, 0.7, 0.3);
 export const mouthWorld = new Vector3(-0.2, 1.4, 0.25);
 /** w: 0 = hose lies on the table, 1 = hose is in the hand. m: 1 = the mouthpiece tip is at his mouth. */
 export const hold = { w: 0, m: 0 };
+/** Set by the shisha: rebuilds the hose. The avatar calls it right after publishing the palm, so the tip never lags a frame. */
+export const hoseSync: { fn: null | (() => void) } = { fn: null };
 
 /** Clicks on HTML overlays (chat pills, buttons) must not also hit the 3D objects behind them. */
 export const fromCanvas = (e: { nativeEvent?: Event }) => {

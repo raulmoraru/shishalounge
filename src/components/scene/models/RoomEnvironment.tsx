@@ -99,11 +99,19 @@ function usePosterTexture() {
       ['AI TOOLING', '#a855f7', ['Claude Code', 'Agent Skills', 'AI Orchestrators', 'Cost Optimization']],
       ['BACKEND & CI/CD', '#fb923c', ['REST APIs', 'ABAC / RBAC', 'DB Migrations', 'CI/CD', 'Vitest']],
     ];
+    const card = (x: number, y: number, w: number, h: number, r: number) => {
+      g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+    };
+    // bullets: 31 px (15 % under the old 36 px) on a 1.45 line pitch, each column on its own dark card for contrast
+    const ITEM = 31, PITCH = Math.round(ITEM * 1.45);
     cols.forEach(([h, col, items], i) => {
-      const x = 70 + i * 450;
-      g.fillStyle = col; g.font = '700 34px system-ui, sans-serif'; g.fillText(h, x, 350);
-      g.fillStyle = '#e2e8f0'; g.font = '500 36px system-ui, sans-serif';
-      items.forEach((t, k) => g.fillText('›  ' + t, x, 410 + k * 58));
+      const x = 70 + i * 440, w = 420;
+      card(x, 306, w, 392, 18); g.fillStyle = 'rgba(11, 15, 25, 0.65)'; g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 2; g.stroke();
+      g.fillStyle = col; g.fillRect(x, 306 + 18, 4, 40);
+      g.font = '700 32px system-ui, sans-serif'; g.fillText(h, x + 26, 356);
+      g.fillStyle = '#e2e8f0'; g.font = `500 ${ITEM}px system-ui, sans-serif`;
+      items.forEach((t, k) => g.fillText('›  ' + t, x + 26, 420 + k * (PITCH + 8)));
     });
     g.fillStyle = 'rgba(45,212,191,0.12)'; g.fillRect(70, 720, W - 140, 90);
     g.fillStyle = '#5eead4'; g.font = '700 34px system-ui, sans-serif';
@@ -187,13 +195,22 @@ export default function RoomEnvironment() {
         <mesh><boxGeometry args={[1.8, 1.1, 0.04]} /><Mat c="#0f172a" e={hover ? '#a855f7' : '#000'} ei={hover ? 0.6 : 0} /></mesh>
         <mesh position={[0, 0, 0.0205]}><planeGeometry args={[1.76, 1.076]} /><meshBasicMaterial map={posterTex} toneMapped={false} /></mesh>
         <mesh position={[0, 0, -0.01]}><boxGeometry args={[1.9, 1.2, 0.02]} /><Mat c="#5a3d2b" r={0.6} /></mesh>
+        {/* zoomed in: an opaque HTML board exactly over the poster face (never a translucent card over the texture's text) */}
         <StableHtml transform occlude={[avatarOccluder]} position={[0, 0, 0.03]} distanceFactor={1.15}>
-          <div className={`w-[420px] select-none rounded-md bg-slate-950/90 p-4 text-slate-200 transition-opacity ${target === 'poster' ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-            <p className="mb-2 text-sm font-semibold text-violet-300">Stack & architecture</p>
-            {Object.entries(TECH_STACK).map(([k, v]) => (
-              <p key={k} className="mb-1 text-[11px]"><b className="text-sky-300">{k}:</b> {v.slice(0, 6).join(', ')}</p>
-            ))}
-            <p className="mt-2 text-[11px] text-slate-400">83k+ legacy lines retired · 11 repos · 0 downtime</p>
+          <div className={`flex h-[392px] w-[640px] select-none flex-col rounded-[6px] bg-gradient-to-br from-[#16102a] to-[#0c1a26] px-7 py-5 text-slate-200 transition-opacity duration-500 ${target === 'poster' ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+            <div className="flex items-baseline justify-between border-b border-white/10 pb-2.5">
+              <p className="text-[26px] font-extrabold tracking-tight text-slate-50">{PROFILE.name.toUpperCase()}</p>
+              <p className="font-mono text-[11px] uppercase tracking-widest text-teal-300">Stack &amp; architecture</p>
+            </div>
+            <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-3 gap-2.5">
+              {Object.entries(TECH_STACK).map(([k, v], i) => (
+                <div key={k} className="rounded-xl border border-white/[0.08] bg-[rgba(11,15,25,0.65)] px-3 py-2.5">
+                  <p className={`mb-1.5 text-[11.5px] font-bold uppercase tracking-wide ${['text-sky-400', 'text-violet-400', 'text-orange-400'][i]}`}>{k}</p>
+                  <ul className="text-[11.5px] leading-[1.45] text-slate-200">{v.map((t) => <li key={t}><span className="mr-1.5 text-slate-500">›</span>{t}</li>)}</ul>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2.5 rounded-lg bg-teal-400/10 px-3 py-1.5 text-[12px] font-semibold text-teal-300">5+ yrs · 83k+ legacy lines retired · 11 repos · 0 downtime</p>
           </div>
         </StableHtml>
       </group>

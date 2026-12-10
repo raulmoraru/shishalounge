@@ -15,37 +15,51 @@ import { fromCanvas } from './holdState';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 import { SHISHA_SPECS } from '@/data/cvData';
 import Smoke from './Smoke';
-import { HOSE_REST_LOCAL, HOSE_REST_WORLD, SHISHA_POS, gripWorld, hold, mouthWorld } from './holdState';
+import { HOSE_REST_LOCAL, HOSE_REST_WORLD, SHISHA_POS, gripWorld, hold, hoseSync, mouthWorld } from './holdState';
 
 export const SHISHA_URL = '/models/shisha.glb';
 const S = 0.2;
 const PORT = new Vector3(0.071, 0.478, 0.03); // hose fitting on the shaft, group-local
 const UP = new Vector3(0, 1, 0);
+const COAL_COOL = new Color('#ff4500'), COAL_HOT = new Color('#ff9e00');
 
-function mkCurve(end: Vector3) {
-  // droops from the shaft port and settles at `end` without ever dipping below it (or the table top)
-  const low = Math.max(0.03, Math.min(PORT.y, end.y) - 0.05 - Math.min(0.12, Math.abs(PORT.y - end.y) * 0.25));
-  return new CatmullRomCurve3([
-    PORT.clone(),
-    new Vector3(PORT.x + 0.14, PORT.y + 0.02, PORT.z + 0.03),
-    new Vector3((PORT.x + end.x) / 2 + 0.06, low, (PORT.z + end.z) / 2),
-    end.clone(),
-  ]);
+const HOSE_LEN = 1.55; // metres of hose between the port and the mouthpiece
+const TABLE_R = 0.3; // side-table top radius (RoomEnvironment): the hose may only hang lower once it is past the edge
+const SEAT_Y = 0.4 - SHISHA_POS.y; // couch cushion top, group-local: the lowest a sagging hose ever gets
+const p1 = new Vector3(), p2 = new Vector3(), p3 = new Vector3(), toPort = new Vector3();
+
+/**
+ * Hose from the shaft port (point 0) to the mouthpiece (point 4). Points 1-3 are rebuilt every frame: 1 leaves the port
+ * along its nozzle, 3 leaves the bottom of the fist (or lies flat on the table), and 2 hangs by gravity. The sag comes from
+ * the slack (parabola: L ≈ d + 8s²/3d), so a hand that lifts the mouthpiece pulls the U tighter instead of moving a stick.
+ */
+function mkCurve(end: Vector3, held: number) {
+  const d = PORT.distanceTo(end);
+  const sag = Math.sqrt((3 * d * Math.max(0, HOSE_LEN - d)) / 8);
+  toPort.copy(PORT).sub(end).setY(0).normalize();
+  p1.set(PORT.x + 0.12, PORT.y - 0.03, PORT.z + 0.03);
+  p3.copy(end).addScaledVector(toPort, MathUtils.lerp(0.12, 0.06, held)).add(new Vector3(0, -0.15 * held, 0));
+  p2.copy(p1).lerp(p3, 0.5);
+  const r = Math.hypot(p2.x, p2.z);
+  const floor = MathUtils.lerp(0.03, SEAT_Y, MathUtils.smoothstep(r, TABLE_R - 0.06, TABLE_R + 0.06));
+  p2.y = Math.max(floor, Math.min(p1.y, p3.y) - sag * 0.75);
+  return new CatmullRomCurve3([PORT.clone(), p1.clone(), p2.clone(), p3.clone(), end.clone()], false, 'centripetal');
 }
 
 function useEmber() {
   return useMemo(() => {
-    const uniforms = { uTime: { value: 0 }, uHeat: { value: 1 } };
+    const uniforms = { uTime: { value: 0 }, uHeat: { value: 1 }, uHot: { value: 0 } };
     const m = new MeshStandardMaterial({ color: '#1a1512', roughness: 0.95, metalness: 0, emissive: '#ffffff', emissiveIntensity: 1 });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = uniforms.uTime;
       sh.uniforms.uHeat = uniforms.uHeat;
+      sh.uniforms.uHot = uniforms.uHot;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vOP;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-varying vec3 vOP; uniform float uTime; uniform float uHeat;
+varying vec3 vOP; uniform float uTime; uniform float uHeat; uniform float uHot;
 float h31(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float vn(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
   return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
@@ -55,11 +69,11 @@ float n1 = vn(vOP*18.0 + vec3(0.0, uTime*0.08, 0.0));
 float n2 = vn(vOP*46.0 - vec3(uTime*0.15, 0.0, uTime*0.1));
 float cracks = smoothstep(0.6, 0.92, n1*0.65 + n2*0.5);
 float flick = 0.75 + 0.25*sin(uTime*7.0 + n1*12.0)*(0.5+0.5*sin(uTime*2.3 + n2*8.0));
-vec3 emberCol = mix(vec3(0.5,0.04,0.0), vec3(1.0,0.32,0.03), cracks);
+vec3 emberCol = mix(vec3(0.5,0.04,0.0), mix(vec3(1.0,0.27,0.0), vec3(1.0,0.62,0.0), uHot), cracks); // #ff4500 -> #ff9e00 on a drag
 totalEmissiveRadiance = (emberCol * cracks * flick * 2.0 + vec3(0.12,0.015,0.0)) * uHeat;
 diffuseColor.rgb = mix(vec3(0.09,0.085,0.08), vec3(0.015,0.012,0.01), cracks);`);
     };
-    m.customProgramCacheKey = () => 'ember-v1';
+    m.customProgramCacheKey = () => 'ember-v2';
     return { material: m, uniforms };
   }, []);
 }
@@ -114,7 +128,7 @@ transformed.y += wv(position.xz)*uAmp;`);
   const goal = useMemo(() => new Vector3(), []);
   const hoseEnd = useRef(HOSE_REST_LOCAL.clone());
   const hoseDrawn = useRef(new Vector3(9, 9, 9));
-  const hoseGeo = useMemo(() => new TubeGeometry(mkCurve(HOSE_REST_LOCAL), 40, 0.011, 8, false), []);
+  const hoseGeo = useMemo(() => new TubeGeometry(mkCurve(HOSE_REST_LOCAL, 0), 48, 0.011, 8, false), []);
   const q = useMemo(() => new Quaternion(), []);
 
   useEffect(() => {
@@ -131,9 +145,33 @@ transformed.y += wv(position.xz)*uAmp;`);
     });
   }, [root, glass, darkMetal, ember]);
 
+  // the hose lies on the table until the avatar's hand picks it up (hold.w 0 -> 1); then its tip IS the palm (no smoothing,
+  // no lag): the avatar calls this right after it publishes the palm for the frame.
+  const updateHose = () => {
+    goal.copy(HOSE_REST_WORLD).lerp(gripWorld, hold.w).lerp(mouthWorld, hold.m);
+    if (!group.current || !hoseMesh.current) return;
+    group.current.updateWorldMatrix(true, false);
+    group.current.worldToLocal(goal);
+    if (goal.distanceTo(hoseDrawn.current) < 0.0015 && Math.abs(hold.w - heldDrawn.current) < 0.01) return;
+    hoseEnd.current.copy(goal);
+    const curve = mkCurve(hoseEnd.current, hold.w);
+    hoseMesh.current.geometry.dispose();
+    hoseMesh.current.geometry = new TubeGeometry(curve, 48, 0.011, 8, false);
+    hoseDrawn.current.copy(goal); heldDrawn.current = hold.w;
+    if (mouth.current) {
+      const tan = curve.getTangent(1);
+      mouth.current.quaternion.copy(q.setFromUnitVectors(UP, tan));
+      mouth.current.position.copy(hoseEnd.current).addScaledVector(tan, 0.035);
+    }
+  };
+  const heldDrawn = useRef(-1);
+  useEffect(() => { hoseSync.fn = updateHose; return () => { if (hoseSync.fn === updateHose) hoseSync.fn = null; }; });
+
   useFrame(({ clock }, dt) => {
     const t = clock.elapsedTime;
     const inhale = state === 'inhaling';
+    ember.uniforms.uHot.value = MathUtils.damp(ember.uniforms.uHot.value, inhale ? 1 : 0, 3, dt);
+    if (coalLight.current) coalLight.current.color.copy(COAL_COOL).lerp(COAL_HOT, ember.uniforms.uHot.value);
     ember.uniforms.uTime.value = t;
     ember.uniforms.uHeat.value = MathUtils.damp(ember.uniforms.uHeat.value, inhale ? 2.1 : 1, 4, dt);
     if (coalLight.current) coalLight.current.intensity = MathUtils.damp(coalLight.current.intensity, (inhale ? 3.2 : 1.1) * (0.9 + 0.1 * Math.sin(t * 9)), 6, dt);
@@ -152,21 +190,7 @@ transformed.y += wv(position.xz)*uAmp;`);
       b.scale.setScalar((0.5 + (i % 4) * 0.28) * (0.7 + life * 0.5));
       (b.material as MeshBasicMaterial).opacity = 0.65 * Math.min(1, (1 - life) * 4);
     });
-    // the hose lies on the table until the avatar's hand picks it up (hold.w 0 -> 1), then follows the palm
-    goal.copy(HOSE_REST_WORLD).lerp(gripWorld, hold.w).lerp(mouthWorld, hold.m); // m: tip goes straight to his mouth
-    if (group.current) group.current.worldToLocal(goal);
-    hoseEnd.current.set(MathUtils.damp(hoseEnd.current.x, goal.x, 14, dt), MathUtils.damp(hoseEnd.current.y, goal.y, 14, dt), MathUtils.damp(hoseEnd.current.z, goal.z, 14, dt));
-    if (hoseMesh.current && hoseEnd.current.distanceTo(hoseDrawn.current) > 0.004) {
-      const curve = mkCurve(hoseEnd.current);
-      hoseMesh.current.geometry.dispose();
-      hoseMesh.current.geometry = new TubeGeometry(curve, 40, 0.011, 8, false);
-      hoseDrawn.current.copy(hoseEnd.current);
-      if (mouth.current) {
-        const tan = curve.getTangent(1);
-        mouth.current.quaternion.copy(q.setFromUnitVectors(UP, tan));
-        mouth.current.position.copy(hoseEnd.current).addScaledVector(tan, 0.035);
-      }
-    }
+    updateHose();
   });
 
   return (

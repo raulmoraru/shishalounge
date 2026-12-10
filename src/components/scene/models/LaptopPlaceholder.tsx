@@ -108,13 +108,13 @@ export default function LaptopPlaceholder() {
         {/* black glass front */}
         <mesh position={[0, (D - 0.01) / 2, 0.0057]}><planeGeometry args={[W - 0.012, D - 0.022]} /><meshPhysicalMaterial color="#050507" roughness={0.12} clearcoat={1} clearcoatRoughness={0.05} /></mesh>
         {/* panel */}
-        <mesh position={[0, 0.285, 0.0062]}><planeGeometry args={[0.74, 0.462]} /><meshStandardMaterial color="#0b1220" emissive="#38bdf8" emissiveIntensity={0.3} roughness={0.2} /></mesh>
+        <mesh position={[0, 0.285, 0.0062]}><planeGeometry args={[0.74, 0.462]} /><meshStandardMaterial color="#0b1220" emissive="#1e293b" emissiveIntensity={0.35} roughness={0.2} /></mesh>
         {/* notch + camera */}
         <mesh position={[0, 0.5115, 0.0066]}><planeGeometry args={[0.085, 0.015]} /><meshBasicMaterial color="#020203" /></mesh>
         <mesh position={[0, 0.5125, 0.0068]}><circleGeometry args={[0.0016, 12]} /><meshBasicMaterial color="#1b2a3a" /></mesh>
         {!mobile && (
           <StableHtml transform occlude={[]} position={[0, 0.285, 0.0075]} distanceFactor={1.03} pointerEvents={flipped ? 'auto' : 'none'}>
-            <div className={`h-[175px] w-[280px] overflow-hidden rounded-sm bg-slate-950 text-slate-200 transition-opacity ${flipped ? 'opacity-100' : 'pointer-events-none opacity-0'}`}><LaptopScreen compact /></div>
+            <div className={`h-[175px] w-[280px] overflow-hidden rounded-sm bg-slate-950 text-slate-200 shadow-[0_0_24px_rgba(56,189,248,0.25)] transition-opacity ${flipped ? 'opacity-100' : 'pointer-events-none opacity-0'}`}><LaptopScreen compact /></div>
           </StableHtml>
         )}
       </group>

@@ -13,7 +13,7 @@ import {
 } from 'three';
 import { usePortfolioStore, type AvatarState } from '@/store/usePortfolioStore';
 import Smoke from './Smoke';
-import { HOSE_REST_WORLD, fromCanvas, gripWorld, hold, mouthWorld } from './holdState';
+import { HOSE_REST_WORLD, fromCanvas, gripWorld, hold, hoseSync, mouthWorld } from './holdState';
 import { avatarProxy } from './occluders';
 
 export const AVATAR_URL = '/models/me3d.glb';
@@ -48,7 +48,9 @@ type Ctx = { up: Record<string, Vector3>; knee: Record<string, Vector3>; sh: Rec
 interface Cross { onto: 'Left' | 'Right'; pole: Dir; toes: Dir }
 // cross: this leg crosses over the other one (its ankle on the other knee) instead of planting the foot on the rug
 interface Limbs { up: Dir; leg: Dir; foot: Dir; hand: (c: Ctx) => Vector3; pole: Dir; palm?: { f: Dir; n: Dir }; cross?: Cross }
-interface PoseDef { lean: Dir; L: Limbs; R: Limbs; headX: number; headY: number; horns?: boolean; headbang?: boolean }
+// hose: the right hand keeps the mouthpiece at chest height in this pose (otherwise it lies on the table).
+// auto: part of the random idle cycle (false = only reached by clicking him). gesture: the free left hand talks while he speaks.
+interface PoseDef { lean: Dir; L: Limbs; R: Limbs; headX: number; headY: number; horns?: boolean; headbang?: boolean; hose?: boolean; auto?: boolean; gesture?: boolean }
 const BONES = ['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand'] as const;
 // stagger: torso leads, limbs follow (fraction of the transition each bone waits before starting)
 const DELAY: Record<string, number> = { Hips: 0, LeftUpLeg: 0.05, RightUpLeg: 0.1, LeftLeg: 0.12, RightLeg: 0.17, LeftFoot: 0.2, RightFoot: 0.25, LeftArm: 0.1, RightArm: 0.05, LeftForeArm: 0.2, RightForeArm: 0.15, LeftHand: 0.25, RightHand: 0.2 };
@@ -63,6 +65,14 @@ const hipMid = (c: Ctx) => c.up.Left.clone().add(c.up.Right).multiplyScalar(0.5)
 const onBelly = (dx: number, dy = 0.35, dz = 0.1) => (c: Ctx) => hipMid(c).add(new Vector3(dx, dy, dz));
 const drape = (side: 'Left' | 'Right') => (c: Ctx) => c.sh[side].clone().add(new Vector3(side === 'Left' ? 0.52 : -0.52, 0.04, -0.16));
 const hornsUp = (side: 'Left' | 'Right') => (c: Ctx) => c.sh[side].clone().add(new Vector3(side === 'Left' ? 0.16 : -0.16, 0.14, 0.3)); // fists up in front of the shoulders
+/** Left hand resting on top of the left thigh, a hand's width in front of the hip. */
+const onThigh = (c: Ctx) => c.up.Left.clone().add(new Vector3(0.09, 0.12, 0.2));
+/** Hose hand: wrist in front of the right side of the chest, so the mouthpiece in the fist sits ~15-20 cm under the chin. */
+// (the mouth sits ~22 cm above the shoulder line, so a wrist ~6 cm under it puts the fist ~17 cm under the chin)
+export const chestHold = (c: Ctx) => c.sh.Left.clone().lerp(c.sh.Right, 0.62).add(new Vector3(0, -0.06, 0.3));
+const THIGH_L: Dir = [0.8, -0.3, -1]; // elbow back and out: the forearm angles down onto the thigh
+const CHEST_R: Dir = [-1, -0.9, 0.2]; // elbow down by the ribs
+const PALM_THIGH_L = { f: [-0.1, -0.25, 1] as Dir, n: [0.15, -1, 0.1] as Dir }; // palm down on the thigh, fingers toward the knee
 const BELLY_L: Dir = [1, -0.6, -0.3], BELLY_R: Dir = [-1, -0.6, -0.3]; // elbows hang out to the side, resting on the couch
 const DRAPE_L: Dir = [0.3, 0.1, -1], DRAPE_R: Dir = [-0.3, 0.1, -1]; // elbow back, so the arm lies along the top of the backrest
 const HORNS_L: Dir = [1, -1, 0.1], HORNS_R: Dir = [-1, -1, 0.1]; // elbows down and out, forearms up
@@ -78,29 +88,38 @@ const WIDE_R = { up: [-0.55, -0.04, 1] as Dir, leg: [-0.12, 0, 1] as Dir, foot: 
 // supporting leg under a crossed one: straight ahead, so the crossed shin lies flat across it and the crossed knee can open out (~57 deg bend)
 const PLANT_L = { up: [0, -0.04, 1] as Dir, leg: [0.03, 0, 1] as Dir, foot: [0.12, 0, 1] as Dir };
 const PLANT_R = { up: [0, -0.04, 1] as Dir, leg: [-0.03, 0, 1] as Dir, foot: [-0.12, 0, 1] as Dir };
+// relaxed: thighs ~10 deg closer together than the wide stance, shins a touch apart at the ankles, feet turned slightly out
+const EASY_L = { up: [0.34, -0.04, 1] as Dir, leg: [0.1, 0, 1] as Dir, foot: [0.26, 0, 1] as Dir };
+const EASY_R = { up: [-0.34, -0.04, 1] as Dir, leg: [-0.06, 0, 1] as Dir, foot: [-0.2, 0, 1] as Dir };
 
 const POSES: PoseDef[] = [
-  { // 0: "T": both arms spread along the top of the backrest, legs wide
+  { // 0: relaxed (default): left hand on the seat cushion, hose in the right hand at chest height
+    lean: [0, 1, -0.22], headX: 0.12, headY: 0.06, hose: true, auto: true, gesture: true, // ~12 deg recline: sitting back, not slumped
+    L: { ...EASY_L, hand: onThigh, pole: THIGH_L, palm: PALM_THIGH_L },
+    R: { ...EASY_R, hand: chestHold, pole: CHEST_R },
+  },
+  { // 1: left ankle on the right knee, left arm along the backrest, hose in the right hand
+    lean: [0, 1, -0.5], headX: 0.22, headY: 0.1, hose: true, auto: true,
+    L: { ...PLANT_L, cross: crossOnto('Right'), hand: drape('Left'), pole: DRAPE_L, palm: PALM_DRAPE.L },
+    R: { ...PLANT_R, hand: chestHold, pole: CHEST_R },
+  },
+  { // 2: mirror: right ankle on the left knee, right arm along the backrest, left hand on the stomach (hose on the table)
+    lean: [0, 1, -0.5], headX: 0.22, headY: -0.1, auto: true,
+    L: { ...PLANT_L, hand: onBelly(0.12), pole: BELLY_L, palm: PALM_BELLY.L },
+    R: { ...PLANT_R, cross: crossOnto('Left'), hand: drape('Right'), pole: DRAPE_R, palm: PALM_DRAPE.R },
+  },
+  { // 3: "T": both arms spread along the top of the backrest (click only; hose goes down first)
     lean: [0, 1, -0.5], headX: 0.22, headY: 0,
     L: { ...WIDE_L, hand: drape('Left'), pole: DRAPE_L, palm: PALM_DRAPE.L },
     R: { ...WIDE_R, hand: drape('Right'), pole: DRAPE_R, palm: PALM_DRAPE.R },
   },
-  { // 1: left ankle on the right knee, left arm along the backrest, right hand on the stomach
-    lean: [0, 1, -0.5], headX: 0.22, headY: 0.1,
-    L: { ...PLANT_L, cross: crossOnto('Right'), hand: drape('Left'), pole: DRAPE_L, palm: PALM_DRAPE.L },
-    R: { ...PLANT_R, hand: onBelly(-0.12), pole: BELLY_R, palm: PALM_BELLY.R },
-  },
-  { // 2: mirror: right ankle on the left knee, right arm along the backrest, left hand on the stomach
-    lean: [0, 1, -0.5], headX: 0.22, headY: -0.1,
-    L: { ...PLANT_L, hand: onBelly(0.12), pole: BELLY_L, palm: PALM_BELLY.L },
-    R: { ...PLANT_R, cross: crossOnto('Left'), hand: drape('Right'), pole: DRAPE_R, palm: PALM_DRAPE.R },
-  },
-  { // 3: sitting up, rock horns with both hands, headbanging
+  { // 4: sitting up, rock horns with both hands, headbanging (click only; hose goes down first)
     lean: [0, 1, -0.22], headX: 0.05, headY: 0, horns: true, headbang: true,
     L: { ...WIDE_L, hand: hornsUp('Left'), pole: HORNS_L, palm: PALM_HORNS.L },
     R: { ...WIDE_R, hand: hornsUp('Right'), pole: HORNS_R, palm: PALM_HORNS.R },
   },
 ];
+const AUTO = POSES.map((p, i) => (p.auto ? i : -1)).filter((i) => i >= 0);
 type PoseQ = Record<string, Quaternion>;
 const smoother = (x: number) => x * x * x * (x * (x * 6 - 15) + 10);
 const sm = (x: number) => x * x * (3 - 2 * x); // eases blend weights in and out (no instant start velocity)
@@ -179,7 +198,7 @@ const RELAX: Record<string, number[]> = { Index: [0.08, 0.12, 0.08], Middle: [0.
 const HORNS: Record<string, number[]> = { Index: [0, 0.03, 0], Middle: [1.35, 1.5, 1.0], Ring: [1.35, 1.5, 1.0], Pinky: [0, 0.03, 0], Thumb: [0.8, 0.7, 0.5] }; // \m/ index + pinky up, thumb over the curled middle/ring
 const GRIP: Record<string, number[]> = { Index: [1.0, 1.25, 0.85], Middle: [1.1, 1.3, 0.9], Ring: [1.15, 1.35, 0.9], Pinky: [1.2, 1.4, 0.9], Thumb: [0.55, 0.6, 0.5] };
 interface FingerJoint { bone: Bone; bind: Quaternion; axis: Vector3; side: 'Left' | 'Right'; finger: string; j: number }
-type HandTarget = 'rest' | 'table' | 'mouth' | 'lap';
+type HandTarget = 'rest' | 'table' | 'mouth' | 'chest';
 const TABLE_DIR = new Vector3(-0.86, 0, 0.51); // from the seat toward the side table (horizontal)
 const MOUTH_LOCAL = new Vector3(0, 0.015, 0.1); // mouth position in the Head bone's space (model units)
 
@@ -200,10 +219,11 @@ export default function AvatarPlaceholder() {
   const switchNow = useRef(false);
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
-  const nextSwitch = useRef(3.5);
+  const nextSwitch = useRef(12); // hold the relaxed opening pose for a while before drifting
   const head = useRef({ x: 0.22, y: 0 });
   const headRest = useRef(new Quaternion());
   const spineRest = useRef(new Quaternion());
+  const spine2Rest = useRef(new Quaternion());
   const blink = useRef<{ mesh: SkinnedMesh; idx: number }[]>([]);
   const nextBlink = useRef(2);
   const ring = useRef<Mesh>(null);
@@ -211,7 +231,7 @@ export default function AvatarPlaceholder() {
   const root = useRef<Group>(null);
   const emitter = useRef<Group>(null);
   // hose handling
-  const arm = useRef({ phase: 'rest' as 'rest' | 'toHose' | 'hold' | 'toTable', t0: 0, dragUntil: 0, holdStart: 0, ikW: 0, lean: 0, push: 0, gripR: 0, cough: 0, coughArm: 0, mouthW: 0, horns: 0, bang: 0, tgt: new Vector3(), seg: { id: 'rest' as HandTarget, from: new Vector3(), t0: -9, dur: 1 }, init: false });
+  const arm = useRef({ phase: 'rest' as 'rest' | 'toHose' | 'hold' | 'toTable', t0: 0, dragUntil: 0, holdStart: 0, pending: -1, prevState: 'idle' as AvatarState, talk: 0, tuck: 1, gaze: { x: 0, y: 0 }, ikW: 0, lean: 0, push: 0, gripR: 0, cough: 0, coughArm: 0, mouthW: 0, horns: 0, bang: 0, tgt: new Vector3(), seg: { id: 'rest' as HandTarget, from: new Vector3(), t0: -9, dur: 1 }, init: false, startHeld: false });
   const mouthPrev = useRef(new Vector3(-0.2, 1.4, 0.25));
 
   // Bake every pose once from the bind pose.
@@ -236,6 +256,7 @@ export default function AvatarPlaceholder() {
     for (const n of BONES) bind[n] = g(n).quaternion.clone();
     headRest.current.copy(g('Head').quaternion);
     spineRest.current.copy(g('Spine').quaternion);
+    if (b.Spine2) spine2Rest.current.copy(b.Spine2.quaternion);
     const v3 = (d: Dir) => new Vector3(...d);
     const sync = () => { model.updateWorldMatrix(true, true); };
     const reset = () => { for (const n of BONES) g(n).quaternion.copy(bind[n]); sync(); };
@@ -280,6 +301,7 @@ export default function AvatarPlaceholder() {
       const inv = hb.getWorldQuaternion(new Quaternion()).invert();
       handFrame[side] = { f: f.applyQuaternion(inv), n: n.applyQuaternion(inv) };
     }
+    handFrameRef.current = handFrame;
 
     // each foot's toe direction and sole normal (straight down in the bind pose), in its own local space
     const kneecap: Record<string, Vector3> = {}; // front of the knee (+z in the bind pose), in each thigh's local space
@@ -341,10 +363,12 @@ export default function AvatarPlaceholder() {
     poseIdx.current = 0;
     for (const n of BONES) { cur.current[n] = baked[0][n].clone(); from.current[n] = baked[0][n].clone(); g(n).quaternion.copy(baked[0][n]); }
     sync();
+    if (POSES[0].hose) Object.assign(arm.current, { phase: 'hold', holdStart: -9, ikW: 1, gripR: 1, init: false, startHeld: true }), (hold.w = 1);
   }, [model]);
 
   const handT = useRef<{ Left: Vector3; pole: Vector3 }[]>([]);
   const handBind = useRef<Record<string, Quaternion>>({});
+  const handFrameRef = useRef<Record<string, { f: Vector3; n: Vector3 } | undefined>>({});
   const tmp = useMemo(() => new Quaternion(), []);
   const hq = useMemo(() => new Quaternion(), []);
   const pq = useMemo(() => new Quaternion(), []);
@@ -354,7 +378,7 @@ export default function AvatarPlaceholder() {
   const ctxRef = useMemo<Ctx>(() => ({ up: { Left: new Vector3(), Right: new Vector3() }, knee: { Left: new Vector3(), Right: new Vector3() }, sh: { Left: new Vector3(), Right: new Vector3() } }), []);
   const BASE = useMemo(() => new Vector3(-0.1, 0, 0.05), []);
 
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock, pointer }, dt) => {
     const t = clock.elapsedTime;
     const d = MathUtils.damp;
     const b = bones.current;
@@ -366,23 +390,37 @@ export default function AvatarPlaceholder() {
     A.coughArm = d(A.coughArm, state === 'coughing' ? 1 : 0, 2, dt); // the covering hand travels slowly: it may start far across the couch
     const cough = sm(A.cough) * Math.pow(Math.sin(t * 11), 2) * Math.min(1, 1 + Math.sin(t * 2.2)); // sin^2: smooth at both ends of every hack
 
-    // ---- hose state machine: pick it up when a drag starts, put it back once he is idle again
-    if (A.phase === 'rest' && !idle && state !== 'coughing') { A.phase = 'toHose'; A.t0 = t; }
-    if (A.phase === 'toHose' && t - A.t0 > 1.2) { A.phase = 'hold'; A.holdStart = t; A.dragUntil = t + 1.3; }
-    if (A.phase === 'hold' && idle && t - A.holdStart > 0.5) { A.phase = 'toTable'; A.t0 = t; }
-    if (A.phase === 'toTable' && !idle && state !== 'coughing') { A.phase = 'hold'; A.dragUntil = t + 1.1; A.holdStart = t; }
+    // ---- hose state machine. In a hose pose the mouthpiece lives in his right hand at chest height; otherwise it lies on the
+    // table and he picks it up for a drag / while talking and puts it back once he is idle. Switching to a pose without the
+    // hose (or a click to the T / horns poses) puts it down first.
+    const keep = !!POSES[poseIdx.current].hose && A.pending < 0;
+    const startedDrag = state === 'inhaling' && A.prevState !== 'inhaling';
+    A.prevState = state;
+    if (A.phase === 'rest' && state !== 'coughing' && (!idle || (keep && !trans.current.active))) { A.phase = 'toHose'; A.t0 = t; }
+    if (A.phase === 'toHose' && t - A.t0 > 1.2) { A.phase = 'hold'; A.holdStart = t; A.dragUntil = state === 'inhaling' ? t + 1.3 : 0; }
+    if (A.phase === 'hold' && startedDrag && t - A.holdStart > 0.1) A.dragUntil = t + 0.65 + 1.2; // lift (0.65 s) + hold at the lips (1.2 s)
+    if (A.phase === 'hold' && idle && !keep && t > A.dragUntil && t - A.holdStart > 0.5) { A.phase = 'toTable'; A.t0 = t; }
+    if (A.phase === 'toTable' && !idle && state !== 'coughing') { A.phase = 'hold'; A.dragUntil = state === 'inhaling' ? t + 1.1 : 0; A.holdStart = t; }
     if (A.phase === 'toTable' && t - A.t0 > 1.5) A.phase = 'rest';
-    const busy = A.phase !== 'rest' || state === 'coughing';
+    const busy = (A.phase !== 'rest' && !(keep && idle && t > A.dragUntil)) || state === 'coughing';
 
     // ---- pose sequencing: drift into a new seated pose every 8-11 s (not while smoking / coughing)
     if (P) {
       const tr = trans.current;
-      const armsFree = !busy && A.ikW < 0.01 && A.lean < 0.01 && A.coughArm < 0.01;
-      if (armsFree && !tr.active && (t > nextSwitch.current || switchNow.current)) {
+      const calm = A.lean < 0.01 && A.coughArm < 0.01 && idle;
+      const handsFree = A.phase === 'rest' && A.ikW < 0.01;
+      const handAtChest = A.phase === 'hold' && A.seg.id === 'chest' && t > A.dragUntil && t - A.seg.t0 > A.seg.dur;
+      if (calm && !tr.active && A.pending < 0 && (t > nextSwitch.current || switchNow.current)) {
         let n = poseIdx.current;
-        if (switchNow.current) n = (n + 1) % P.length; // a click moves him on to the next pose
-        else while (n === poseIdx.current) n = Math.floor(Math.random() * P.length);
+        if (switchNow.current) n = (n + 1) % P.length; // a click moves him on to the next pose (T and horns included)
+        else while (n === poseIdx.current) n = AUTO[Math.floor(Math.random() * AUTO.length)];
         switchNow.current = false;
+        A.pending = n; // carried out below, once the hose is where the new pose needs it
+        nextSwitch.current = t + 7 + Math.random() * 4;
+      }
+      // a hose pose can be entered with the hose in hand; any other pose waits until it is back on the table
+      if (A.pending >= 0 && !tr.active && calm && (handsFree || (POSES[A.pending].hose && handAtChest))) {
+        const n = A.pending; A.pending = -1;
         for (const k of BONES) from.current[k].copy(cur.current[k]);
         Object.assign(tr, { t0: t, dur: 2.8 + Math.random() * 1.2, to: n, active: true });
         poseIdx.current = n;
@@ -408,7 +446,7 @@ export default function AvatarPlaceholder() {
       ctxRef.sh.Left.copy(W(g('LeftArm'))); ctxRef.sh.Right.copy(W(g('RightArm')));
       const def = POSES[poseIdx.current];
       const restHand = def.R.hand(ctxRef);
-      const lapHand = onBelly(-0.1, 0.33, 0.14)(ctxRef);
+      const chestHand = chestHold(ctxRef);
       const shoulder = W(g('RightArm'));
 
       // where is the right hand headed? One eased, deliberate move per target (no chasing, no overshoot).
@@ -418,16 +456,16 @@ export default function AvatarPlaceholder() {
       // the hose arrives from the shisha side: the hand grips it just behind the mouthpiece, on that same line
       const hoseDir = HOSE_REST_WORLD.clone().sub(mouth); hoseDir.y *= 0.35; hoseDir.normalize();
       const mouthWrist = mouth.clone().addScaledVector(hoseDir, 0.2).add(new Vector3(0, -0.02, 0));
-      const wantId: HandTarget = A.phase === 'rest' ? 'rest' : A.phase === 'hold' ? (state === 'inhaling' || t < A.dragUntil ? 'mouth' : 'lap') : 'table';
-      if (!A.init) { A.tgt.copy(restHand); A.seg = { id: 'rest', from: restHand.clone(), t0: -9, dur: 1 }; A.init = true; }
+      const wantId: HandTarget = A.phase === 'rest' ? 'rest' : A.phase === 'hold' ? (t < A.dragUntil ? 'mouth' : 'chest') : 'table';
+      if (!A.init) { const st = A.startHeld ? chestHand : restHand; A.tgt.copy(st); A.seg = { id: A.startHeld ? 'chest' : 'rest', from: st.clone(), t0: -9, dur: 1 }; A.init = true; }
       if (wantId !== A.seg.id) {
-        const dur = wantId === 'mouth' ? 1.0 : wantId === 'lap' ? 0.9 : 1.1;
+        const dur = wantId === 'mouth' ? (A.seg.id === 'chest' ? 0.65 : 1.0) : wantId === 'chest' ? 0.9 : 1.1; // chest -> lips is a short 15 cm lift
         A.seg = { id: wantId, from: A.seg.id === 'rest' && A.ikW < 0.5 ? W(g('RightHand')) : A.tgt.clone(), t0: t, dur };
       }
-      const goalLive = wantId === 'rest' ? restHand : wantId === 'table' ? tableWrist : wantId === 'mouth' ? mouthWrist : lapHand;
+      const goalLive = wantId === 'rest' ? restHand : wantId === 'table' ? tableWrist : wantId === 'mouth' ? mouthWrist : chestHand;
       const kSeg = MathUtils.clamp((t - A.seg.t0) / A.seg.dur, 0, 1);
       A.tgt.copy(A.seg.from).lerp(goalLive, smoother(kSeg));
-      A.tgt.y += Math.sin(Math.PI * kSeg) * 0.05; // gentle arc so the hand doesn't slide through the body
+      A.tgt.y += Math.sin(Math.PI * kSeg) * (A.seg.id === 'mouth' || A.seg.id === 'chest' ? 0.012 : 0.05); // gentle arc so the hand doesn't slide through the body
       // keep the hand out of the torso: push the wrist target outside a chest capsule (spine -> lower chin)
       A.push = d(A.push, wantId === 'table' || wantId === 'mouth' ? 0.27 : 0, 6, dt);
       if (A.push > 0.002) {
@@ -443,7 +481,7 @@ export default function AvatarPlaceholder() {
       A.ikW = d(A.ikW, settled ? 0 : 1, 7, dt);
 
       // lean toward the table only while the hand is out there; fixed direction, so nothing feeds back
-      const leanGoal = wantId === 'table' ? 1 : wantId === 'mouth' ? 0.12 : wantId === 'lap' ? 0.08 : 0;
+      const leanGoal = wantId === 'table' ? 1 : wantId === 'mouth' ? 0.05 : 0;
       A.lean = d(A.lean, leanGoal, 2.4, dt);
       const dv = new Vector3(TABLE_DIR.x, 0, TABLE_DIR.z);
 
@@ -453,7 +491,10 @@ export default function AvatarPlaceholder() {
       A.horns = d(A.horns, def.horns && !busy && arrived ? 1 : 0, 6, dt);
       A.bang = d(A.bang, def.headbang && !busy && arrived ? 1 : 0, 3, dt);
       const beat = Math.sin(t * 7.5); // ~1.2 nods a second: a steady headbang
-      g('Spine').quaternion.copy(spineRest.current).multiply(tmp.setFromAxisAngle(AX, Math.sin(t * 1.5) * 0.012 + cough * 0.28 + beat * 0.05 * A.bang));
+      A.talk = d(A.talk, speaking ? 1 : 0, 2.5, dt);
+      const breath = Math.sin(t * Math.PI * 0.8); // 0.4 Hz
+      g('Spine').quaternion.copy(spineRest.current).multiply(tmp.setFromAxisAngle(AX, breath * 0.014 + cough * 0.28 + beat * 0.05 * A.bang + A.talk * (0.025 + Math.sin(t * 0.9) * 0.012)));
+      if (b.Spine2) b.Spine2.quaternion.copy(spine2Rest.current).multiply(tmp.setFromAxisAngle(AX, breath * 0.012)); // the chest rises a little more than the belly
       if (A.lean > 0.002) {
         const D = dv.clone().normalize();
         const axis = new Vector3(D.z, 0, -D.x);
@@ -465,8 +506,12 @@ export default function AvatarPlaceholder() {
       } else if (root.current) root.current.position.copy(BASE);
 
       // ---- head: pose look-direction + organic sway, eased
-      const tx = def.headX - A.lean * 0.2 + (beat * 0.22 + 0.06) * A.bang + (state === 'coughing' ? 0.1 + cough * 0.55 : state === 'inhaling' ? -0.2 : speaking ? Math.sin(t * 7) * 0.05 : 0);
-      const ty = busy || speaking ? 0 : def.headY;
+      // gaze: drifts slowly toward the visitor's pointer (only while he is free to look around)
+      const free = !busy && !speaking && A.bang < 0.05 ? 1 : 0;
+      A.gaze.x = d(A.gaze.x, -pointer.y * 0.07 * free, 1.2, dt); A.gaze.y = d(A.gaze.y, pointer.x * 0.16 * free, 1.2, dt);
+      const nod = speaking ? Math.max(0, Math.sin(t * 3.3)) * 0.06 + Math.sin(t * 1.1) * 0.02 : 0; // unhurried conversational nods
+      const tx = def.headX - A.lean * 0.2 + (beat * 0.22 + 0.06) * A.bang + A.gaze.x + (state === 'coughing' ? 0.1 + cough * 0.55 : A.mouthW > 0.05 ? -0.105 * A.mouthW : nod); // ~6 deg back on a drag
+      const ty = (busy || speaking ? 0 : def.headY) + A.gaze.y;
       head.current.x = A.bang > 0.01 ? MathUtils.lerp(d(head.current.x, tx, 2.2, dt), tx, A.bang) : d(head.current.x, tx, 2.2, dt); // the nod must not be smoothed away
       head.current.y = d(head.current.y, ty, 1.6, dt);
       const sx = Math.sin(t * 0.7) * 0.02 + Math.sin(t * 1.9) * 0.008;
@@ -495,7 +540,10 @@ export default function AvatarPlaceholder() {
         const axv = hd.clone().sub(sp), sh0 = W(g('RightArm'));
         const ax0 = sp.clone().addScaledVector(axv, MathUtils.clamp(sh0.clone().sub(sp).dot(axv) / axv.lengthSq(), 0, 1));
         const out = sh0.clone().sub(ax0).setY(0); if (out.lengthSq() < 1e-6) out.set(-1, 0, 0);
-        const pole = out.normalize().multiplyScalar(1).add(new Vector3(0, -0.6, 0.45));
+        // reaching to the table the elbow flares out; holding at the chest / lips it hangs down by the ribs
+        A.tuck = d(A.tuck, A.seg.id === 'chest' || A.seg.id === 'mouth' ? 1 : 0, 4, dt);
+        out.normalize();
+        const pole = out.clone().add(new Vector3(0, -0.6, 0.45)).lerp(out.clone().multiplyScalar(0.45).add(new Vector3(0, -1, 0.1)), A.tuck);
         solveArm(g, lens.current.Right, 'Right', A.tgt, pole, true);
         if (A.mouthW > 0.05) {
           // second pass: shift the wrist so the palm point lands exactly on the mouth, wherever he is sitting
@@ -530,6 +578,18 @@ export default function AvatarPlaceholder() {
         if (handBind.current.Left) g('LeftHand').quaternion.slerp(handBind.current.Left, sm(A.coughArm));
       }
 
+      // ---- free left hand talks while he speaks: lifts off its rest a little, palm turning up, small unhurried wrist moves
+      if (A.talk > 0.01 && def.gesture && A.coughArm < 0.01 && handT.current[poseIdx.current]) {
+        const ht = handT.current[poseIdx.current], w = sm(A.talk);
+        const q0a = g('LeftArm').quaternion.clone(), q0f = g('LeftForeArm').quaternion.clone(), q0h = g('LeftHand').quaternion.clone();
+        const lift = new Vector3(-0.03 + Math.sin(t * 1.3) * 0.025, 0.1 + Math.sin(t * 2.1) * 0.03, 0.12 + Math.sin(t * 1.7 + 1) * 0.03);
+        solveArm(g, lens.current.Left, 'Left', ht.Left.clone().add(lift), ht.pole, true);
+        const fr = handFrameRef.current.Left;
+        if (fr) orientHand(g('LeftHand'), fr, new Vector3(0.35, 0.15 + Math.sin(t * 2.4) * 0.15, 1), new Vector3(-0.35 + Math.sin(t * 1.9) * 0.2, 0.9, -0.1));
+        const qa = g('LeftArm').quaternion.clone(), qf = g('LeftForeArm').quaternion.clone(), qh = g('LeftHand').quaternion.clone();
+        g('LeftArm').quaternion.slerpQuaternions(q0a, qa, w); g('LeftForeArm').quaternion.slerpQuaternions(q0f, qf, w); g('LeftHand').quaternion.slerpQuaternions(q0h, qh, w);
+      }
+
       // ---- fingers: relaxed curl, closing around the hose; left hand makes a loose fist for the cough
       const gripGoal = A.phase === 'hold' ? 1 : A.phase === 'toHose' ? (prog > 0.6 ? 1 : 0) : A.phase === 'toTable' ? (prog > 0.88 ? 0 : 1) : 0;
       A.gripR = d(A.gripR, gripGoal, 9, dt);
@@ -546,6 +606,7 @@ export default function AvatarPlaceholder() {
       const holdGoal = A.phase === 'hold' ? 1 : A.phase === 'toTable' ? (prog > 0.9 ? 0 : 1) : 0;
       hold.w = d(hold.w, holdGoal, A.phase === 'toTable' ? 7 : 14, dt);
       hold.m = A.mouthW;
+      hoseSync.fn?.(); // rebuild the hose now, against this frame's palm
 
       // ---- smoke comes out of the mouth wherever the head is
       if (emitter.current && root.current) {
