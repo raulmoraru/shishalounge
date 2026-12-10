@@ -113,7 +113,7 @@ export default function LaptopPlaceholder() {
         <mesh position={[0, 0.5115, 0.0066]}><planeGeometry args={[0.085, 0.015]} /><meshBasicMaterial color="#020203" /></mesh>
         <mesh position={[0, 0.5125, 0.0068]}><circleGeometry args={[0.0016, 12]} /><meshBasicMaterial color="#1b2a3a" /></mesh>
         {!mobile && (
-          <StableHtml transform occlude={[]} position={[0, 0.285, 0.0075]} distanceFactor={1.03}>
+          <StableHtml transform occlude={[]} position={[0, 0.285, 0.0075]} distanceFactor={1.03} pointerEvents={flipped ? 'auto' : 'none'}>
             <div className={`h-[175px] w-[280px] overflow-hidden rounded-sm bg-slate-950 text-slate-200 transition-opacity ${flipped ? 'opacity-100' : 'pointer-events-none opacity-0'}`}><LaptopScreen compact /></div>
           </StableHtml>
         )}
