@@ -1,18 +1,16 @@
 'use client';
 // Placeholder for room-static.glb. Keep the clickable "poster" node in the GLB (camera target 'poster').
 // Dressing (lamp, plants, shelf, window, cushions, rug) are plain primitives so they can be baked into the GLB later.
-import StableHtml from './StableHtml';
 import { useState } from 'react';
 import { RoundedBox, useCursor } from '@react-three/drei';
 import { useMemo } from 'react';
 import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three';
 import { fromCanvas } from './holdState';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
-import { TECH_STACK, PROFILE } from '@/data/cvData';
+import { PROFILE } from '@/data/cvData';
 import CameraGear from './CameraGear';
 import PcSetup from './PcSetup'
 import MonsterCan from './MonsterCan'
-import { avatarOccluder } from './occluders';
 
 const Mat = ({ c, r = 0.9, m = 0, e, ei = 0 }: { c: string; r?: number; m?: number; e?: string; ei?: number }) => (
   <meshStandardMaterial color={c} roughness={r} metalness={m} emissive={e ?? '#000'} emissiveIntensity={ei} />
@@ -122,7 +120,6 @@ function usePosterTexture() {
 }
 
 export default function RoomEnvironment() {
-  const target = usePortfolioStore((s) => s.cameraTarget);
   const setTarget = usePortfolioStore((s) => s.setCameraTarget);
   const [hover, setHover] = useState(false);
   const posterTex = usePosterTexture();
@@ -188,31 +185,13 @@ export default function RoomEnvironment() {
       {/* poster */}
       <group
         name="poster" position={[0, 2.0, -1.24]}
-        onClick={(e) => { e.stopPropagation(); if (!fromCanvas(e)) return; setTarget('poster'); }}
+        onClick={(e) => { e.stopPropagation(); if (!fromCanvas(e)) return; const s = usePortfolioStore.getState(); if (s.cameraTarget === 'poster') s.resetView(); else setTarget('poster'); }}
         onPointerOver={(e) => { e.stopPropagation(); setHover(true); }}
         onPointerOut={() => setHover(false)}
       >
         <mesh><boxGeometry args={[1.8, 1.1, 0.04]} /><Mat c="#0f172a" e={hover ? '#a855f7' : '#000'} ei={hover ? 0.6 : 0} /></mesh>
         <mesh position={[0, 0, 0.0205]}><planeGeometry args={[1.76, 1.076]} /><meshBasicMaterial map={posterTex} toneMapped={false} /></mesh>
         <mesh position={[0, 0, -0.01]}><boxGeometry args={[1.9, 1.2, 0.02]} /><Mat c="#5a3d2b" r={0.6} /></mesh>
-        {/* zoomed in: an opaque HTML board exactly over the poster face (never a translucent card over the texture's text) */}
-        <StableHtml transform occlude={[avatarOccluder]} position={[0, 0, 0.03]} distanceFactor={1.15}>
-          <div className={`flex h-[392px] w-[640px] select-none flex-col rounded-[6px] bg-gradient-to-br from-[#16102a] to-[#0c1a26] px-7 py-5 text-slate-200 transition-opacity duration-500 ${target === 'poster' ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-            <div className="flex items-baseline justify-between border-b border-white/10 pb-2.5">
-              <p className="text-[26px] font-extrabold tracking-tight text-slate-50">{PROFILE.name.toUpperCase()}</p>
-              <p className="font-mono text-[11px] uppercase tracking-widest text-teal-300">Stack &amp; architecture</p>
-            </div>
-            <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-3 gap-2.5">
-              {Object.entries(TECH_STACK).map(([k, v], i) => (
-                <div key={k} className="rounded-xl border border-white/[0.08] bg-[rgba(11,15,25,0.65)] px-3 py-2.5">
-                  <p className={`mb-1.5 text-[11.5px] font-bold uppercase tracking-wide ${['text-sky-400', 'text-violet-400', 'text-orange-400'][i]}`}>{k}</p>
-                  <ul className="text-[11.5px] leading-[1.45] text-slate-200">{v.map((t) => <li key={t}><span className="mr-1.5 text-slate-500">›</span>{t}</li>)}</ul>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2.5 rounded-lg bg-teal-400/10 px-3 py-1.5 text-[12px] font-semibold text-teal-300">5+ yrs · 83k+ legacy lines retired · 11 repos · 0 downtime</p>
-          </div>
-        </StableHtml>
       </group>
     </group>
   );

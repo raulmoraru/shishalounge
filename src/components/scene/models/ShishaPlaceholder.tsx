@@ -196,7 +196,7 @@ transformed.y += wv(position.xz)*uAmp;`);
   return (
     <group
       ref={group} name="shisha" position={SHISHA_POS.toArray()}
-      onClick={(e) => { e.stopPropagation(); if (!fromCanvas(e)) return; setTarget('shisha'); }}
+      onClick={(e) => { e.stopPropagation(); if (!fromCanvas(e)) return; const s = usePortfolioStore.getState(); if (s.cameraTarget === 'shisha') s.resetView(); else setTarget('shisha'); }}
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); }}
       onPointerOut={() => setHover(false)}
     >

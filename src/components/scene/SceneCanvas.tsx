@@ -8,6 +8,7 @@ import RoomEnvironment from './models/RoomEnvironment';
 import AvatarPlaceholder from './models/AvatarPlaceholder';
 import ShishaPlaceholder from './models/ShishaPlaceholder';
 import LaptopPlaceholder from './models/LaptopPlaceholder';
+import { usePortfolioStore } from '@/store/usePortfolioStore';
 
 export default function SceneCanvas() {
   // adaptive resolution: full sharpness by default; only steps down toward 1x if the frame rate stays very low
@@ -16,6 +17,13 @@ export default function SceneCanvas() {
     <div className="absolute inset-0">
       <Canvas
         dpr={dpr}
+        // zoomed in on something: a click on empty space (walls, floor, furniture without an action) goes back to the lounge.
+        // R3F only reports a miss for a real click (pointer moved <= 2 px), so orbiting with a drag never triggers it, and
+        // clicks on 3D HTML (the laptop screen) don't count: they don't land on the canvas itself.
+        onPointerMissed={(e) => {
+          const s = usePortfolioStore.getState();
+          if (s.cameraTarget !== 'lounge' && (e.target as HTMLElement | null)?.tagName === 'CANVAS') s.resetView();
+        }}
         shadows
         camera={{ fov: 45, position: [0.7, 1.3, 2.5], near: 0.1, far: 60 }}
         gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}

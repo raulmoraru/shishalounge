@@ -637,7 +637,7 @@ export default function AvatarPlaceholder() {
         object={model}
         position={SEAT_OFFSET.toArray()}
         scale={AVATAR_SCALE}
-        onClick={(e: ThreeEvent<MouseEvent>) => { if (!fromCanvas(e)) return; e.stopPropagation(); switchNow.current = true; }}
+        onClick={(e: ThreeEvent<MouseEvent>) => { if (!fromCanvas(e)) return; e.stopPropagation(); const s = usePortfolioStore.getState(); if (s.cameraTarget !== 'lounge') s.resetView(); else switchNow.current = true; }} // zoomed in: clicking him goes back to the lounge
         onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setHovered(true); }}
         onPointerOut={() => setHovered(false)}
       />

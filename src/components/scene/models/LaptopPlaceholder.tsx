@@ -74,7 +74,7 @@ export default function LaptopPlaceholder() {
   return (
     <group
       ref={root} name="laptop" position={[0.95, 0.445, 1.3]} scale={0.9} rotation={[0, Math.PI, 0]}
-      onClick={(e) => { e.stopPropagation(); if (!fromCanvas(e)) return; setTarget('laptop'); }}
+      onClick={(e) => { e.stopPropagation(); if (!fromCanvas(e)) return; const s = usePortfolioStore.getState(); if (s.cameraTarget === 'laptop') s.resetView(); else setTarget('laptop'); }}
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); }}
       onPointerOut={() => setHover(false)}
     >
