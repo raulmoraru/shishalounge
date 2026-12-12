@@ -26,6 +26,7 @@ Edit **`src/data/cvData.ts`** to change the CV facts, persona prompt, projects a
 | `scene/models/MonsterCan.tsx` | `public/models/monster_can.glb`, a real-size can placed on several surfaces |
 | `scene/models/StableHtml.tsx` | `<Html>` wrapper that mounts once (avoids a React 19 unmount-during-commit warning) |
 | `scene/models/occluders.ts` | cheap proxy that lets the wall board hide behind the avatar without raycasting his skinned mesh |
+| `scene/cats/` | four cats (`Cats.tsx`, `Cat.tsx`), their cat tree and yarn ball. One rigged model, `public/models/cat.glb`, is repainted per coat and reshaped per build in `catSkin.ts`, posed from bone names in `catRig.ts`; behaviour and the walkable map are in `catWorld.ts` |
 
 ## Notes
 - Every prop rests on a surface or is attached to its neighbour; nothing floats.
@@ -33,3 +34,4 @@ Edit **`src/data/cvData.ts`** to change the CV facts, persona prompt, projects a
 - Resolution adapts only as a safety net (below 30 fps), never below 1x.
 - Camera: `CameraRig.tsx` keeps the camera inside the room (box boundary, azimuth limits, max distance).
 - `public/models/monster_can.glb` and `shisha.glb` come from third-party models; check their licences before publishing commercially.
+- `public/models/cat.glb`: ["Cat" by Sumpitueslag](https://sketchfab.com/3d-models/cat-by-sumpitueslag-93ea9cf8b1ea4f74ad5ee47447f336f1), uploaded by photon (Professor_E12) on Sketchfab, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Recoloured and reshaped in code; the credit also appears in the 2D page footer.

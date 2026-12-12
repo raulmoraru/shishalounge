@@ -8,6 +8,7 @@ import RoomEnvironment from './models/RoomEnvironment';
 import AvatarPlaceholder from './models/AvatarPlaceholder';
 import ShishaPlaceholder from './models/ShishaPlaceholder';
 import LaptopPlaceholder from './models/LaptopPlaceholder';
+import Cats from './cats/Cats';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 
 /** Flags the scene as ready once every asset is in and a few frames have been drawn (the view-switch overlay waits on it). */
@@ -87,6 +88,7 @@ export default function SceneCanvas() {
           <Suspense fallback={null}><AvatarPlaceholder /></Suspense>
           <Suspense fallback={null}><ShishaPlaceholder /></Suspense>
           <LaptopPlaceholder />
+          <Cats />
           <ReadySignal />
           <Precompile onDone={startLoop} />
         </Suspense>

@@ -217,7 +217,8 @@ transformed.y += wv(position.xz)*uAmp;`);
         </group>
       </group>
       <pointLight ref={coalLight} position={[0, 1.12, 0]} color="#ff6a00" distance={2.2} intensity={1.1} />
-      <Sparkles count={6} scale={[0.12, 0.35, 0.12]} position={[0, 1.15, 0]} size={1.6} speed={0.7} color="#ff8a2a" opacity={0.8} />
+      {/* points raycast with a ~1 m radius, which swallowed clicks all around the shisha: not clickable */}
+      <Sparkles count={6} scale={[0.12, 0.35, 0.12]} position={[0, 1.15, 0]} size={1.6} speed={0.7} color="#ff8a2a" opacity={0.8} raycast={() => null} />
       <group position={[0, 1.02, 0]}>
         <Smoke mode="bowl" count={22} drift={[0.05, 0.9, 0.02]} size={0.14} spread={0.07} rate={0.16} peak={0.5} />
       </group>

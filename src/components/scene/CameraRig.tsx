@@ -33,6 +33,7 @@ function poseFor(target: CameraTarget, aspect: number): Pose {
     case 'laptop': return [0.95, 1.25, 2.7, 0.95, 0.8, 1.3];
     case 'shisha': return [-0.7, 1.3, 3.0, -1.25, 1.08, 0.7];
     case 'poster': return [0, 1.9, 2.6, 0, 1.9, -1.2];
+    case 'moto': return [-0.45, 1.5, 2.95, -2.9, 1.0, 0.6];
     default: {
       if (aspect >= 1) return [0.7, 1.3, 2.5, 0.18, 0.9, 0.06];
       // portrait: back off just far enough to fit the lounge's width, but never past the room's open front
@@ -62,10 +63,13 @@ export default function CameraRig() {
     const hh = halfHFov(aspectKey || 1);
     // never swing so far that the edge of the view looks out of the open front of the room
     const az = Math.min(0.8, Math.PI / 2 - hh - 0.08);
+    // swinging the camera towards +x (looking left) only reveals more of the long left wall, never the open front,
+    // so that side may turn a bit further, enough to spot the moto corner (clicking it flies there)
+    const azLeftWall = Math.min(1.0, az + 0.3);
     const ultrawide = aspectKey >= 2.1;
     const base = portrait ? LOUNGE_HALF_W / Math.tan(halfHFov(aspectKey)) + 0.8 : ultrawide ? 4.4 : 5.2;
     const maxDistance = Math.min(base, roomDepthFrom(0.06));
-    return { az, maxDistance };
+    return { az, azLeftWall, maxDistance };
   }, [aspectKey, portrait]);
 
   const first = useRef(true);
@@ -106,7 +110,7 @@ export default function CameraRig() {
       // just under the horizon (never peek from under the floor); the wall board is framed dead level, so it gets a hair more
       maxPolarAngle={target === 'poster' ? Math.PI / 2 + 0.02 : Math.PI / 2 - 0.06}
       minAzimuthAngle={-limits.az}
-      maxAzimuthAngle={limits.az}
+      maxAzimuthAngle={limits.azLeftWall}
       minDistance={1.2}
       maxDistance={limits.maxDistance}
       dollySpeed={0.4}

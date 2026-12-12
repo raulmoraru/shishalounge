@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type CameraTarget = 'lounge' | 'laptop' | 'shisha' | 'poster';
+export type CameraTarget = 'lounge' | 'laptop' | 'shisha' | 'poster' | 'moto';
 export type AvatarState = 'idle' | 'inhaling' | 'exhaling' | 'speaking' | 'coughing';
 export type ActiveModal = 'none' | 'cv-pdf' | 'laptop-mobile' | 'architecture';
 export type LaptopTab = 'Experience' | 'Featured Projects' | 'Tech Stack';

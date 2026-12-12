@@ -8,6 +8,7 @@ import { fromCanvas } from './holdState';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 import { CV, PROFILE, type Locale } from '@/data/cvData';
 import CameraGear from './CameraGear';
+import MotoCorner from './MotoCorner';
 import PcSetup from './PcSetup'
 import MonsterCan from './MonsterCan'
 
@@ -142,7 +143,9 @@ export default function RoomEnvironment() {
       <PcSetup />
       <NightWindow />
       <HangingLamp />
-      <Plant position={[-3.2, 0, -0.7]} scale={1.8} leaves={11} />
+      {/* left wall, just in front of the moto corner and well clear of the camera-gear shelf */}
+      <Plant position={[-3.72, 0, 2.4]} scale={1.55} leaves={11} />
+      <MotoCorner />
       <Plant position={[3.95, 0, 0.75]} scale={1.5} leaves={10} color="#2c7a5a" />
       {/* rug */}
       <mesh position={[0.5, 0.008, 1.0]} receiveShadow><boxGeometry args={[2.8, 0.016, 2.3]} /><Mat c="#6b4a3a" /></mesh>

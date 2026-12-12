@@ -227,7 +227,7 @@ export const UI = {
       hero: 'Executive CV', switch3d: 'Switch to 3D Lounge', askAi: 'Ask AI About Me', inspect3d: 'Inspect in 3D',
       impact: 'Impact', experience: 'Experience', projects: 'Featured Engineering & AI Projects', skills: 'Tech Stack', education: 'Education',
       educationLine: 'B.Sc. Computer Science (Systems Engineering), Politehnica University of Timișoara, 2023 · Cambridge English Advanced (C1)',
-      footer: 'Built with Next.js, React Three Fiber and a streaming AI. Same content as the 3D lounge.',
+      footer: 'Built with Next.js, React Three Fiber and a streaming AI. Same content as the 3D lounge. Cat model: “Cat” by Sumpitueslag (Sketchfab), CC BY 4.0, recoloured.',
     },
   },
   ro: {
@@ -259,7 +259,7 @@ export const UI = {
       hero: 'CV executiv', switch3d: 'Treci în lounge-ul 3D', askAi: 'Întreabă AI-ul despre mine', inspect3d: 'Vezi în 3D',
       impact: 'Impact', experience: 'Experiență', projects: 'Proiecte de inginerie și AI', skills: 'Stack tehnic', education: 'Educație',
       educationLine: 'Licență în Calculatoare (Ingineria Sistemelor), Universitatea Politehnica Timișoara, 2023 · Cambridge English Advanced (C1)',
-      footer: 'Construit cu Next.js, React Three Fiber și un AI cu streaming. Același conținut ca în lounge-ul 3D.',
+      footer: 'Construit cu Next.js, React Three Fiber și un AI cu streaming. Același conținut ca în lounge-ul 3D. Model pisică: „Cat” de Sumpitueslag (Sketchfab), CC BY 4.0, recolorat.',
     },
   },
 } satisfies Record<Locale, unknown>;
