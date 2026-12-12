@@ -6,6 +6,7 @@ import { PROFILE, type Project } from '@/data/cvData';
 import { useCV, useT } from '@/data/useLocale';
 import { sendMessage } from '@/lib/chat';
 import MessageList from './ui/MessageList';
+import { detectDevice, useQuality } from '@/store/useQuality';
 
 const SKILL_ICON = { frontend: Layers, ai: Sparkles, platform: Cpu } as Record<string, typeof Layers>;
 const card = 'rounded-2xl border border-white/[0.07] bg-[#0f172a]/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]';
@@ -89,7 +90,10 @@ function ChatDrawer() {
 export default function Portfolio2D() {
   const cv = useCV(), t = useT();
   // warm the 3D bundle and its models while the visitor reads, so switching back only pays for building the scene
+  // (not on devices that can't run it, or on Lite: there the bandwidth matters more than a faster switch)
   useEffect(() => {
+    const dev = detectDevice();
+    if (!dev.webgl || dev.software || useQuality.getState().tier === 'low') return;
     const id = setTimeout(() => { void import('@/components/scene/SceneCanvas'); }, 2500);
     return () => clearTimeout(id);
   }, []);

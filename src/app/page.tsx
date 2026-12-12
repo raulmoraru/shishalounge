@@ -8,6 +8,7 @@ import ChatOverlay from '@/components/ui/ChatOverlay';
 import BackPill from '@/components/ui/BackPill';
 import Modals from '@/components/ui/Modals';
 import UrlSync from '@/components/UrlSync';
+import QualitySync from '@/components/QualitySync';
 import ViewTransition from '@/components/ui/ViewTransition';
 
 const SceneCanvas = dynamic(() => import('@/components/scene/SceneCanvas'), { ssr: false });
@@ -19,6 +20,7 @@ export default function Home() {
   const is3d = usePortfolioStore((s) => s.viewMode === '3d');
   return (
     <main className={`relative h-dvh w-screen overflow-hidden ${is3d ? 'bg-[#130e1f]' : 'bg-[#090d16]'}`}>
+      <QualitySync />
       <UrlSync />
       {is3d ? (
         <>

@@ -11,6 +11,7 @@ import CameraGear from './CameraGear';
 import MotoCorner from './MotoCorner';
 import PcSetup from './PcSetup'
 import MonsterCan from './MonsterCan'
+import Tier from '../Tier';
 
 const Mat = ({ c, r = 0.9, m = 0, e, ei = 0 }: { c: string; r?: number; m?: number; e?: string; ei?: number }) => (
   <meshStandardMaterial color={c} roughness={r} metalness={m} emissive={e ?? '#000'} emissiveIntensity={ei} />
@@ -52,7 +53,7 @@ function Shelf() {
     <group position={[-2.3, 2.1, -1.14]}>
       <mesh castShadow receiveShadow><boxGeometry args={[1.8, 0.05, 0.3]} /><Mat c="#7a5236" r={0.6} /></mesh>
       <mesh position={[0, -0.04, 0.1]}><boxGeometry args={[1.76, 0.02, 0.02]} /><Mat c="#2dd4bf" e="#2dd4bf" ei={3.5} /></mesh>
-      <pointLight position={[0, -0.25, 0.35]} color="#2dd4bf" intensity={3} distance={4} />
+      <Tier min="medium"><pointLight position={[0, -0.25, 0.35]} color="#2dd4bf" intensity={3} distance={4} /></Tier>
       {books.map(([c, w, h], i) => (
         <mesh key={i} position={[-0.8 + i * 0.09, 0.025 + h / 2, -0.02]} castShadow><boxGeometry args={[w, h, 0.2]} /><Mat c={c} r={0.7} /></mesh>
       ))}
@@ -73,7 +74,7 @@ function NightWindow() {
       <mesh position={[0, -0.85, 0.04]}><boxGeometry args={[1.5, 0.025, 0.025]} /><Mat {...neon} /></mesh>
       <mesh position={[-0.75, 0, 0.04]}><boxGeometry args={[0.025, 1.7, 0.025]} /><Mat {...neon} /></mesh>
       <mesh position={[0.75, 0, 0.04]}><boxGeometry args={[0.025, 1.7, 0.025]} /><Mat {...neon} /></mesh>
-      <pointLight position={[0, 0, 0.9]} color="#8b5cf6" intensity={6} distance={6} />
+      <Tier min="medium"><pointLight position={[0, 0, 0.9]} color="#8b5cf6" intensity={6} distance={6} /></Tier>
     </group>
   );
 }

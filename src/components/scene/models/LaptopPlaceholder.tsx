@@ -12,6 +12,7 @@ import { Matrix4, Quaternion, Vector3, type Group, type InstancedMesh } from 'th
 import { fromCanvas } from './holdState';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 import LaptopScreen from '@/components/ui/LaptopScreen';
+import Tier from '../Tier';
 
 const W = 0.8, D = 0.565, T = 0.04; // body width, depth, thickness (14" MBP ratio)
 const ALU = { color: '#d6d9de', metalness: 0.75, roughness: 0.38, envMapIntensity: 2.2 } as const;
@@ -118,7 +119,7 @@ export default function LaptopPlaceholder() {
           </StableHtml>
         )}
       </group>
-      <pointLight position={[0, 0.3, 0.35]} color="#7dd3fc" intensity={0.9} distance={1.6} />
+      <Tier min="high"><pointLight position={[0, 0.3, 0.35]} color="#7dd3fc" intensity={0.9} distance={1.6} /></Tier>
     </group>
   );
 }

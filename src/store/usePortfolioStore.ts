@@ -51,6 +51,8 @@ interface PortfolioState {
   /** True once the 3D scene's assets are in and it has rendered a few frames (reset when the canvas unmounts). */
   sceneReady: boolean;
   setSceneReady: (v: boolean) => void;
+  /** 3D asset loading, mirrored from drei's useProgress inside the canvas (so the UI never imports three). */
+  loadProgress: { progress: number; active: boolean };
 }
 
 const COVER_MS = 520, MIN_HOLD_MS = 650, REVEAL_MS = 620, MAX_WAIT_MS = 20000;
@@ -119,6 +121,7 @@ export const usePortfolioStore = create<PortfolioState>()((set, get) => ({
   viewTransition: null,
   sceneReady: false,
   setSceneReady: (sceneReady) => set({ sceneReady }),
+  loadProgress: { progress: 0, active: false },
   switchView: (to, opts = {}) => {
     const s = get();
     if (s.viewTransition || to === s.viewMode) return;

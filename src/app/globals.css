@@ -96,3 +96,10 @@ body { -webkit-font-smoothing: antialiased; }
 @keyframes vt-lines { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
 .vt-title { animation: vt-rise 0.5s ease-out 0.25s both; }
 @keyframes vt-rise { from { opacity: 0; transform: translateY(6px); letter-spacing: 0.08em; } to { opacity: 1; transform: none; } }
+
+/* ---- Lite graphics (useQuality tier "low"): frosted glass over a live WebGL canvas re-blurs every frame, which weak GPUs
+   pay for dearly. Swap it for near-opaque panels and skip the blur in the 3D<->2D dissolve. ---- */
+html.gfx-lite *, html.gfx-lite *::before, html.gfx-lite *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.gfx-lite .hud-panel { background-color: rgba(11, 15, 25, 0.93); }
+html.gfx-lite .vt-out { animation-name: vt-fade; }
+@keyframes vt-fade { from { opacity: 1; } to { opacity: 0; } }

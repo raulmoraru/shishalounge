@@ -5,6 +5,10 @@ import { Group } from 'three';
 import Cat from './Cat';
 import CatTree from './CatTree';
 import { CATS, CatBrain, stepToy, type World } from './catWorld';
+import { useTexture } from '@react-three/drei';
+import { coatUrls } from './Cat';
+
+CATS.forEach((c) => useTexture.preload(coatUrls(c.id)));
 
 /** Where each cat is when the page opens. */
 const STARTS = [

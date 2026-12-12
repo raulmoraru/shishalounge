@@ -15,7 +15,9 @@ import { fromCanvas } from './holdState';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 import { CV } from '@/data/cvData';
 import Smoke from './Smoke';
+import Tier from '../Tier';
 import { HOSE_REST_LOCAL, HOSE_REST_WORLD, SHISHA_POS, gripWorld, hold, hoseSync, mouthWorld } from './holdState';
+import { DRACO } from '../draco';
 
 export const SHISHA_URL = '/models/shisha.glb';
 const S = 0.2;
@@ -79,7 +81,7 @@ diffuseColor.rgb = mix(vec3(0.09,0.085,0.08), vec3(0.015,0.012,0.01), cracks);`)
 }
 
 export default function ShishaPlaceholder() {
-  const { scene } = useGLTF(SHISHA_URL);
+  const { scene } = useGLTF(SHISHA_URL, DRACO);
   const root = useMemo(() => scene.clone(true), [scene]);
   const state = usePortfolioStore((s) => s.avatarState);
   const setTarget = usePortfolioStore((s) => s.setCameraTarget);
@@ -218,7 +220,7 @@ transformed.y += wv(position.xz)*uAmp;`);
       </group>
       <pointLight ref={coalLight} position={[0, 1.12, 0]} color="#ff6a00" distance={2.2} intensity={1.1} />
       {/* points raycast with a ~1 m radius, which swallowed clicks all around the shisha: not clickable */}
-      <Sparkles count={6} scale={[0.12, 0.35, 0.12]} position={[0, 1.15, 0]} size={1.6} speed={0.7} color="#ff8a2a" opacity={0.8} raycast={() => null} />
+      <Tier min="medium"><Sparkles count={6} scale={[0.12, 0.35, 0.12]} position={[0, 1.15, 0]} size={1.6} speed={0.7} color="#ff8a2a" opacity={0.8} raycast={() => null} /></Tier>
       <group position={[0, 1.02, 0]}>
         <Smoke mode="bowl" count={22} drift={[0.05, 0.9, 0.02]} size={0.14} spread={0.07} rate={0.16} peak={0.5} />
       </group>
@@ -234,4 +236,4 @@ transformed.y += wv(position.xz)*uAmp;`);
   );
 }
 
-useGLTF.preload(SHISHA_URL);
+useGLTF.preload(SHISHA_URL, DRACO);

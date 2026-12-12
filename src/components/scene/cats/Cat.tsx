@@ -1,33 +1,43 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { useGLTF } from '@react-three/drei';
-import { Group, MathUtils, MeshStandardMaterial, SkinnedMesh, type Texture } from 'three';
+import { useGLTF, useTexture } from '@react-three/drei';
+import { Group, MathUtils, MeshStandardMaterial, SRGBColorSpace, SkinnedMesh, type Texture } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import StableHtml from '../models/StableHtml';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 import type { CatBrain, CatCoat } from './catWorld';
 import { bakeCoat, reshape } from './catSkin';
 import { AX, CatRig } from './catRig';
+import { DRACO } from '../draco';
 
 /**
  * Model: "Cat" by photon (Professor_E12) on Sketchfab, from Sumpitueslag, CC BY 4.0
  * (https://sketchfab.com/3d-models/cat-by-sumpitueslag-93ea9cf8b1ea4f74ad5ee47447f336f1). Recoloured and reshaped per cat.
  */
 export const CAT_URL = '/models/cat.glb';
-useGLTF.preload(CAT_URL);
+useGLTF.preload(CAT_URL, DRACO);
 
 const MEOW = { en: 'Meow!', ro: 'Miau!' };
 /** Which texture each of the model's meshes uses. */
 const KIND: Record<string, 'body' | 'head' | 'fur'> = { Object_7: 'body', Object_8: 'head', Object_9: 'fur' };
 
-/** Repainted textures, one set per coat (shared if a cat remounts). */
+/**
+ * Each coat's repainted textures are baked ahead of time into public/models/cats/<coat>-<body|head|fur>.webp: painting
+ * them in the browser cost 1-2 s of frozen main thread at load (far more on a weak CPU). To re-bake after changing a coat
+ * or catSkin.ts, open the dev server with ?bake-cats (paints live, exposes globalThis.__bakedCats) and save each canvas.
+ */
+const BAKE_LIVE = process.env.NODE_ENV === 'development' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('bake-cats');
 const baked = new Map<string, Texture>();
+if (BAKE_LIVE) (globalThis as unknown as { __bakedCats: unknown }).__bakedCats = baked;
+export const coatUrls = (id: string) => (['body', 'head', 'fur'] as const).map((k) => `/models/cats/${id}-${k}.webp`);
 
 /** A copy of the model with this cat's coat and build. */
 function useCatModel(coat: CatCoat) {
-  const { scene } = useGLTF(CAT_URL);
+  const { scene } = useGLTF(CAT_URL, DRACO);
+  const [bodyTex, headTex, furTex] = useTexture(coatUrls(coat.id)) as Texture[];
   const model = useMemo(() => {
+    const pre = { body: bodyTex, head: headTex, fur: furTex };
     const root = cloneSkinned(scene) as Group;
     const owned: { dispose(): void }[] = [];
     root.traverse((o) => {
@@ -37,11 +47,17 @@ function useCatModel(coat: CatCoat) {
       const src = m.material as MeshStandardMaterial;
       const jointNames = m.skeleton?.bones.map((b) => b.name) ?? [];
       const key = `${coat.id}:${kind}`;
-      if (kind && src.map && !baked.has(key)) {
+      if (BAKE_LIVE && kind && src.map && !baked.has(key)) {
         baked.set(key, bakeCoat({ image: src.map.image as HTMLImageElement, geo: m.geometry, jointNames, coat, kind }));
       }
       const mat = src.clone() as MeshStandardMaterial;
-      if (kind) mat.map = baked.get(key)!;
+      if (kind) {
+        const tex = BAKE_LIVE ? baked.get(key)! : pre[kind];
+        tex.flipY = false; // glTF texture convention
+        tex.colorSpace = SRGBColorSpace;
+        tex.anisotropy = 4;
+        mat.map = tex;
+      }
       if (kind !== 'fur') { mat.roughness = 0.85; mat.transparent = false; }
       m.material = mat;
       m.geometry = reshape(m.geometry.clone(), jointNames, coat.girth);
@@ -51,7 +67,7 @@ function useCatModel(coat: CatCoat) {
       owned.push(mat, m.geometry);
     });
     return { root, rig: new CatRig(root), dispose: () => owned.forEach((x) => x.dispose()) };
-  }, [scene, coat]);
+  }, [scene, coat, bodyTex, headTex, furTex]);
   useEffect(() => model.dispose, [model]);
   return model;
 }

@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { useProgress } from '@react-three/drei';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 
 const COPY = {
@@ -16,8 +15,9 @@ const COPY = {
 export default function ViewTransition() {
   const vt = usePortfolioStore((s) => s.viewTransition);
   const locale = usePortfolioStore((s) => s.locale);
-  const progress = useProgress((p) => p.progress);
-  const loading = useProgress((p) => p.active);
+  // mirrored from drei's useProgress by the scene (SceneCanvas): importing drei here would pull all of three.js into the first page load
+  const progress = usePortfolioStore((s) => s.loadProgress.progress);
+  const loading = usePortfolioStore((s) => s.loadProgress.active);
   const [fake, setFake] = useState(0);
   const shown = useRef(0);
 

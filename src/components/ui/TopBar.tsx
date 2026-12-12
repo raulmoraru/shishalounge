@@ -1,5 +1,6 @@
 'use client';
-import { BarChart3, Box, Download, FileText, Github, Linkedin, Mail } from 'lucide-react';
+import { BarChart3, Box, Download, FileText, Gauge, Github, Linkedin, Mail } from 'lucide-react';
+import { useQuality } from '@/store/useQuality';
 import type { ReactNode } from 'react';
 import { usePortfolioStore, type AvatarState, type LaptopTab, type Locale, type ViewMode } from '@/store/usePortfolioStore';
 import { PROFILE, type UIStrings } from '@/data/cvData';
@@ -42,6 +43,20 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
         );
       })}
     </div>
+  );
+}
+
+/** Lite graphics toggle (3D only). Shows the tier the scene actually runs at, so an automatic step-down is visible too. */
+function LiteToggle() {
+  const t = useT();
+  const lite = useQuality((s) => s.tier === 'low');
+  const setMode = useQuality((s) => s.setMode);
+  const label = lite ? t.lite.on : t.lite.off;
+  return (
+    <button
+      onClick={() => setMode(lite ? 'high' : 'low')} aria-pressed={lite} title={label} aria-label={label}
+      className={`flex h-9 min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 font-mono text-[11px] font-semibold tracking-wide transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-400/70 ${lite ? 'border-amber-300/50 bg-amber-300/10 text-amber-200' : 'border-white/10 bg-[#0b0f19]/70 text-slate-400 hover:text-white'}`}
+    ><Gauge size={12} /><span className="hidden sm:inline">{t.lite.text}</span></button>
   );
 }
 
@@ -100,6 +115,7 @@ export default function TopBar() {
             { id: '3d', text: t.view.d3, icon: <Box size={12} className="hidden sm:block" /> },
             { id: '2d', text: t.view.d2, icon: <FileText size={12} className="hidden sm:block" /> },
           ]} />
+          {is3d && <LiteToggle />}
           <Segmented<Locale> label={t.lang.label} value={locale} onChange={(v) => setLocale(v)} options={[{ id: 'en', text: 'EN' }, { id: 'ro', text: 'RO' }]} />
           <a
             href={PROFILE.pdf} download

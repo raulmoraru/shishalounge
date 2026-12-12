@@ -6,6 +6,7 @@
 import { useMemo } from 'react';
 import { CanvasTexture, DoubleSide, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { PROFILE } from '@/data/cvData';
+import Tier from '../Tier';
 
 type V3 = [number, number, number];
 const Mat = ({ c, r = 0.6, m = 0, e, ei = 0, o }: { c: string; r?: number; m?: number; e?: string; ei?: number; o?: number }) => (
@@ -212,7 +213,7 @@ export default function CameraGear({ position = [-2.2, 0, -1.05] as V3 }: { posi
       {tiers.map((y, i) => <mesh key={i} position={[0, y - T / 2, 0]} castShadow receiveShadow><boxGeometry args={[W, T, D]} /><Mat c={WOOD} r={0.55} /></mesh>)}
       {/* warm wash from a little strip under the top board */}
       <mesh position={[0, 1.58, D / 2 - 0.03]}><boxGeometry args={[W - 0.1, 0.012, 0.012]} /><Mat c="#ffd9a0" e="#ffcf8a" ei={3} /></mesh>
-      <pointLight position={[0, 1.4, 0.45]} color="#ffcf8a" intensity={2.2} distance={3} />
+      <Tier min="medium"><pointLight position={[0, 1.4, 0.45]} color="#ffcf8a" intensity={2.2} distance={3} /></Tier>
 
       {/* top board (1.62): film cans, clapperboard, megaphone */}
       <group position={[-0.5, 1.62, 0.02]}>

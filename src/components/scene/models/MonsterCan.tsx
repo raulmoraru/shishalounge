@@ -2,13 +2,14 @@
 import { useMemo } from 'react';
 import { useGLTF } from '@react-three/drei';
 import { Box3, Vector3, type Mesh } from 'three';
+import { DRACO } from '../draco';
 
 const URL = '/models/monster_can.glb';
 const CAN_HEIGHT = 0.168; // a 500 ml can is ~168 mm tall
 
 /** A real-size energy-drink can whose base rests exactly on y = 0 of its parent (place it on any surface by giving that surface's height). */
 export default function MonsterCan({ position, rotationY = 0 }: { position: [number, number, number]; rotationY?: number }) {
-  const { scene } = useGLTF(URL);
+  const { scene } = useGLTF(URL, DRACO);
   const { model, s, off } = useMemo(() => {
     const m = scene.clone(true);
     m.updateMatrixWorld(true);
@@ -26,4 +27,4 @@ export default function MonsterCan({ position, rotationY = 0 }: { position: [num
   );
 }
 
-useGLTF.preload(URL);
+useGLTF.preload(URL, DRACO);

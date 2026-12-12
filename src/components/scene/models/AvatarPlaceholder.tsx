@@ -15,8 +15,10 @@ import { usePortfolioStore, type AvatarState } from '@/store/usePortfolioStore';
 import Smoke from './Smoke';
 import { HOSE_REST_WORLD, fromCanvas, gripWorld, hold, hoseSync, mouthWorld } from './holdState';
 import { avatarProxy } from './occluders';
+import Tier from '../Tier';
+import { DRACO } from '../draco';
 
-export const AVATAR_URL = '/models/me3d.glb';
+export const AVATAR_URL = '/models/me3d.min.glb';
 // Hips bone sits at y=0.9 in the GLB; seat cushion top is y=0.4 on the couch.
 export const AVATAR_SCALE = 1.25;
 // Keeps the hips on the seat after scaling: seat hips y = 0.52 = 0.9*scale + offset.
@@ -69,9 +71,9 @@ const hornsUp = (side: 'Left' | 'Right') => (c: Ctx) => c.sh[side].clone().add(n
 const onThigh = (c: Ctx) => c.up.Left.clone().add(new Vector3(0.09, 0.12, 0.2));
 /** Hose hand: wrist in front of the right side of the chest, so the mouthpiece in the fist sits ~15-20 cm under the chin. */
 // (the mouth sits ~22 cm above the shoulder line, so a wrist ~6 cm under it puts the fist ~17 cm under the chin)
-export const chestHold = (c: Ctx) => c.sh.Left.clone().lerp(c.sh.Right, 0.62).add(new Vector3(0, -0.06, 0.3));
+export const chestHold = (c: Ctx) => c.sh.Left.clone().lerp(c.sh.Right, 0.8).add(new Vector3(0, -0.1, 0.4)); // in front of the right pec, far enough out that the forearm clears the chest
 const THIGH_L: Dir = [0.8, -0.3, -1]; // elbow back and out: the forearm angles down onto the thigh
-const CHEST_R: Dir = [-1, -0.9, 0.2]; // elbow down by the ribs
+const CHEST_R: Dir = [-1, -0.9, 0.55]; // elbow down by the ribs, a little forward so the forearm stays outside the torso
 const PALM_THIGH_L = { f: [-0.1, -0.25, 1] as Dir, n: [0.15, -1, 0.1] as Dir }; // palm down on the thigh, fingers toward the knee
 const BELLY_L: Dir = [1, -0.6, -0.3], BELLY_R: Dir = [-1, -0.6, -0.3]; // elbows hang out to the side, resting on the couch
 const DRAPE_L: Dir = [0.3, 0.1, -1], DRAPE_R: Dir = [-0.3, 0.1, -1]; // elbow back, so the arm lies along the top of the backrest
@@ -203,7 +205,7 @@ const TABLE_DIR = new Vector3(-0.86, 0, 0.51); // from the seat toward the side 
 const MOUTH_LOCAL = new Vector3(0, 0.015, 0.1); // mouth position in the Head bone's space (model units)
 
 export default function AvatarPlaceholder() {
-  const { scene } = useGLTF(AVATAR_URL);
+  const { scene } = useGLTF(AVATAR_URL, DRACO);
   const model = useMemo(() => cloneSkinned(scene) as Group, [scene]);
   const state = usePortfolioStore((s) => s.avatarState);
   const streaming = usePortfolioStore((s) => s.isStreaming);
@@ -543,7 +545,7 @@ export default function AvatarPlaceholder() {
         // reaching to the table the elbow flares out; holding at the chest / lips it hangs down by the ribs
         A.tuck = d(A.tuck, A.seg.id === 'chest' || A.seg.id === 'mouth' ? 1 : 0, 4, dt);
         out.normalize();
-        const pole = out.clone().add(new Vector3(0, -0.6, 0.45)).lerp(out.clone().multiplyScalar(0.45).add(new Vector3(0, -1, 0.1)), A.tuck);
+        const pole = out.clone().add(new Vector3(0, -0.6, 0.45)).lerp(out.clone().multiplyScalar(0.45).add(new Vector3(0, -1, 0.45)), A.tuck);
         solveArm(g, lens.current.Right, 'Right', A.tgt, pole, true);
         if (A.mouthW > 0.05) {
           // second pass: shift the wrist so the palm point lands exactly on the mouth, wherever he is sitting
@@ -644,7 +646,7 @@ export default function AvatarPlaceholder() {
       <mesh ref={ring} position={[0, RUG_TOP + 0.01, 0.2]} rotation={[-Math.PI / 2, 0, 0]}>
         <torusGeometry args={[0.6, 0.012, 8, 48]} /><meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={1.5} />
       </mesh>
-      <pointLight ref={glow} position={[-0.1, 1.4, 0.5]} color="#ffb347" distance={2} intensity={0.5} />
+      <Tier min="high"><pointLight ref={glow} position={[-0.1, 1.4, 0.5]} color="#ffb347" distance={2} intensity={0.5} /></Tier>
       <group ref={emitter} position={[0, 1.38, 0.12]}>
         <Smoke mode="exhale" count={70} drift={[0, 0.45, 0.95]} size={0.15} spread={0.12} rate={1.0} peak={0.8} />
         <Smoke mode="exhale" count={34} drift={[0.08, 0.7, 0.5]} size={0.12} spread={0.1} rate={0.8} peak={0.6} />
@@ -653,4 +655,4 @@ export default function AvatarPlaceholder() {
   );
 }
 
-useGLTF.preload(AVATAR_URL);
+useGLTF.preload(AVATAR_URL, DRACO);

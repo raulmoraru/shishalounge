@@ -6,6 +6,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { CanvasTexture, Color, MathUtils, SpriteMaterial, type Sprite } from 'three';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
+import { useQuality } from '@/store/useQuality';
 
 let cached: CanvasTexture | null = null;
 function smokeTexture(): CanvasTexture {
@@ -44,7 +45,13 @@ interface SmokeProps {
 const WARM = new Color('#ffd2a6');
 const COOL = new Color('#b9c2d3');
 
-export default function Smoke({ mode, count = 24, drift, size = 0.1, spread = 0.06, rate = 0.2, peak = 0.3 }: SmokeProps) {
+/** Fewer, slightly bigger and denser puffs on weaker tiers: about the same cloud for far less overdraw. */
+const DENSITY = { high: 1, medium: 0.6, low: 0.35 } as const;
+
+export default function Smoke({ mode, count: full = 24, drift, size: baseSize = 0.1, spread = 0.06, rate = 0.2, peak: basePeak = 0.3 }: SmokeProps) {
+  const k = DENSITY[useQuality((s) => s.tier)];
+  const count = Math.max(4, Math.round(full * k));
+  const size = baseSize * (1 + (1 - k) * 0.5), peak = Math.min(1, basePeak / Math.sqrt(k));
   const sprites = useRef<(Sprite | null)[]>([]);
   const level = useRef(mode === 'bowl' ? 0.35 : 0);
   const mats = useMemo(() => {
@@ -66,6 +73,9 @@ export default function Smoke({ mode, count = 24, drift, size = 0.1, spread = 0.
       s.scale.setScalar(size * (0.45 + life * 2.6));
       const m = mats[i];
       m.opacity = level.current * peak * Math.min(life * 5, 1) * Math.pow(1 - life, 1.4);
+      // a faded-out puff is still a draw call and full-quad overdraw: skip it (most of the exhale cloud, most of the time)
+      s.visible = m.opacity > 0.004;
+      if (!s.visible) return;
       m.rotation = i * 1.3 + t * 0.12 * (i % 2 ? 1 : -1);
       m.color.lerpColors(WARM, COOL, Math.min(life * 2.2, 1));
     });
