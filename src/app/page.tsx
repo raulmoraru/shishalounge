@@ -8,6 +8,7 @@ import ChatOverlay from '@/components/ui/ChatOverlay';
 import BackPill from '@/components/ui/BackPill';
 import Modals from '@/components/ui/Modals';
 import UrlSync from '@/components/UrlSync';
+import ViewTransition from '@/components/ui/ViewTransition';
 
 const SceneCanvas = dynamic(() => import('@/components/scene/SceneCanvas'), { ssr: false });
 const Portfolio2D = dynamic(() => import('@/components/Portfolio2D'), { ssr: false });
@@ -32,6 +33,7 @@ export default function Home() {
       )}
       <TopBar />
       <Modals />
+      <ViewTransition />
     </main>
   );
 }

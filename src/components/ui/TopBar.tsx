@@ -29,14 +29,14 @@ export function LiveStatusPill({ compact = false }: { compact?: boolean }) {
 }
 
 /** Two-option glass switch (3D | 2D, EN | RO), 36 px tall for thumbs. */
-function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; text: string; icon?: ReactNode }[]; onChange: (v: T) => void }) {
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; text: string; icon?: ReactNode }[]; onChange: (v: T, e: React.MouseEvent) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex h-9 min-h-[36px] shrink-0 items-center rounded-full border border-white/10 bg-[#0b0f19]/70 p-[3px] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-xl">
       {options.map((o) => {
         const on = o.id === value;
         return (
           <button
-            key={o.id} role="radio" aria-checked={on} onClick={() => onChange(o.id)}
+            key={o.id} role="radio" aria-checked={on} onClick={(e) => onChange(o.id, e)}
             className={`flex h-full items-center gap-1 rounded-full px-2.5 font-mono text-[11px] font-semibold tracking-wide transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-400/70 ${on ? 'bg-teal-400/15 text-teal-200 shadow-[inset_0_0_0_1px_rgba(45,212,191,0.45)]' : 'text-slate-400 hover:text-white'}`}
           >{o.icon}{o.text}</button>
         );
@@ -65,7 +65,7 @@ export default function TopBar() {
   const statsOpen = usePortfolioStore((s) => s.statsOpen);
   const setStatsOpen = usePortfolioStore((s) => s.setStatsOpen);
   const view = usePortfolioStore((s) => s.viewMode);
-  const setView = usePortfolioStore((s) => s.setViewMode);
+  const switchView = usePortfolioStore((s) => s.switchView);
   const locale = usePortfolioStore((s) => s.locale);
   const setLocale = usePortfolioStore((s) => s.setLocale);
   const is3d = view === '3d';
@@ -96,11 +96,11 @@ export default function TopBar() {
 
         <nav className="flex min-w-0 items-center gap-1.5 md:gap-2" aria-label="Main">
           <div className="hidden items-center gap-0.5 xl:flex">{links}</div>
-          <Segmented<ViewMode> label={t.view.label} value={view} onChange={setView} options={[
+          <Segmented<ViewMode> label={t.view.label} value={view} onChange={(v, e) => switchView(v, { origin: { x: e.clientX, y: e.clientY } })} options={[
             { id: '3d', text: t.view.d3, icon: <Box size={12} className="hidden sm:block" /> },
             { id: '2d', text: t.view.d2, icon: <FileText size={12} className="hidden sm:block" /> },
           ]} />
-          <Segmented<Locale> label={t.lang.label} value={locale} onChange={setLocale} options={[{ id: 'en', text: 'EN' }, { id: 'ro', text: 'RO' }]} />
+          <Segmented<Locale> label={t.lang.label} value={locale} onChange={(v) => setLocale(v)} options={[{ id: 'en', text: 'EN' }, { id: 'ro', text: 'RO' }]} />
           <a
             href={PROFILE.pdf} download
             className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-white px-2.5 text-xs font-medium text-slate-950 shadow-sm transition hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400/70 sm:px-3.5"

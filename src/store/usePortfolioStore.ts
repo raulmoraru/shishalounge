@@ -6,6 +6,8 @@ export type ActiveModal = 'none' | 'cv-pdf' | 'laptop-mobile' | 'architecture';
 export type LaptopTab = 'Experience' | 'Featured Projects' | 'Tech Stack';
 export type ViewMode = '3d' | '2d';
 export type Locale = 'en' | 'ro';
+/** The animated 3D <-> 2D switch: `cover` wipes the overlay in, the view swaps underneath, `reveal` fades it out. */
+export interface ViewTransition { to: ViewMode; phase: 'cover' | 'hold' | 'reveal'; x: number; y: number }
 export interface ChatMessage { id: string; role: 'user' | 'assistant'; content: string }
 
 interface PortfolioState {
@@ -43,7 +45,17 @@ interface PortfolioState {
   /** 2D view: the docked "Ask Raul's AI" drawer. */
   chatDrawerOpen: boolean;
   setChatDrawerOpen: (v: boolean) => void;
+  /** Animated switch. `origin`: where the iris wipe starts (the clicked button); `focus`: fly to this object after entering 3D. */
+  switchView: (to: ViewMode, opts?: { origin?: { x: number; y: number }; focus?: CameraTarget; tab?: LaptopTab }) => void;
+  viewTransition: ViewTransition | null;
+  /** True once the 3D scene's assets are in and it has rendered a few frames (reset when the canvas unmounts). */
+  sceneReady: boolean;
+  setSceneReady: (v: boolean) => void;
 }
+
+const COVER_MS = 520, MIN_HOLD_MS = 650, REVEAL_MS = 620, MAX_WAIT_MS = 20000;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let seq = 0, clicks = 0, lastClick = 0;
 
@@ -104,4 +116,37 @@ export const usePortfolioStore = create<PortfolioState>()((set, get) => ({
   setLocale: (locale) => set({ locale }),
   chatDrawerOpen: false,
   setChatDrawerOpen: (chatDrawerOpen) => set({ chatDrawerOpen }),
+  viewTransition: null,
+  sceneReady: false,
+  setSceneReady: (sceneReady) => set({ sceneReady }),
+  switchView: (to, opts = {}) => {
+    const s = get();
+    if (s.viewTransition || to === s.viewMode) return;
+    const apply3dFocus = () => {
+      if (opts.tab) get().setLaptopTab(opts.tab);
+      if (opts.focus && opts.focus !== 'lounge') get().setCameraTarget(opts.focus);
+    };
+    if (reducedMotion()) { s.setViewMode(to); apply3dFocus(); return; }
+    const x = opts.origin?.x ?? window.innerWidth / 2, y = opts.origin?.y ?? window.innerHeight / 2;
+    set({ viewTransition: { to, phase: 'cover', x, y } });
+    void (async () => {
+      await wait(COVER_MS);
+      const shown = Date.now();
+      get().setViewMode(to); // swaps underneath the overlay (unmounts / mounts the canvas)
+      set((st) => ({ viewTransition: st.viewTransition && { ...st.viewTransition, phase: 'hold' } }));
+      if (to === '3d') {
+        // hold until the room has actually rendered, so the reveal never shows a half-loaded scene
+        await new Promise<void>((done) => {
+          if (get().sceneReady) return done();
+          const t = setTimeout(() => { un(); done(); }, MAX_WAIT_MS);
+          const un = usePortfolioStore.subscribe((st) => { if (st.sceneReady) { clearTimeout(t); un(); done(); } });
+        });
+      }
+      await wait(Math.max(0, MIN_HOLD_MS - (Date.now() - shown)));
+      set((st) => ({ viewTransition: st.viewTransition && { ...st.viewTransition, phase: 'reveal' } }));
+      await wait(REVEAL_MS);
+      set({ viewTransition: null });
+      if (to === '3d') apply3dFocus(); // the camera travels to the object once the view is clear
+    })();
+  },
 }));

@@ -17,6 +17,10 @@ export async function sendMessage(text: string) {
   try {
     const history = usePortfolioStore.getState().messages.filter((m) => m.id !== aid).map(({ role, content }) => ({ role, content }));
     const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history, locale: usePortfolioStore.getState().locale }) });
+    if (res.status === 429) { // rate limited: the server's message says when to try again
+      usePortfolioStore.getState().appendToMessage(aid, await res.text());
+      return;
+    }
     if (!res.ok || !res.body) throw new Error('bad response');
     const reader = res.body.getReader();
     const dec = new TextDecoder();

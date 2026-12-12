@@ -27,3 +27,72 @@ body { -webkit-font-smoothing: antialiased; }
 .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 9999px; }
 .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
 @keyframes hud-dot { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+
+/* ---- 3D <-> 2D view transition (ViewTransition.tsx) ---- */
+.vt-in { animation: vt-iris-in 520ms cubic-bezier(0.7, 0, 0.3, 1) both; }
+.vt-out { animation: vt-dissolve 620ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes vt-iris-in { from { clip-path: circle(0px at var(--vx) var(--vy)); } to { clip-path: circle(150vmax at var(--vx) var(--vy)); } }
+@keyframes vt-dissolve {
+  from { opacity: 1; transform: scale(1); filter: blur(0); }
+  to { opacity: 0; transform: scale(1.06); filter: blur(10px); }
+}
+
+.vt-grid {
+  position: absolute; left: -50%; right: -50%; bottom: -10%; height: 70%; overflow: hidden;
+  transform: perspective(420px) rotateX(62deg);
+  transform-origin: top center;
+  mask-image: linear-gradient(to bottom, transparent, black 35%, black 70%, transparent);
+}
+/* the lines move via transform (compositor thread), so they keep flowing while the main thread is busy building the 3D scene */
+.vt-grid::before {
+  content: ''; position: absolute; inset: -56px 0 0 0;
+  background-image: linear-gradient(rgba(45, 212, 191, 0.22) 1px, transparent 1px), linear-gradient(90deg, rgba(168, 85, 247, 0.2) 1px, transparent 1px);
+  background-size: 56px 56px;
+  animation: vt-grid 1.1s linear infinite; will-change: transform;
+}
+@keyframes vt-grid { from { transform: translateY(0); } to { transform: translateY(56px); } }
+.vt-scan {
+  position: absolute; inset-inline: 0; height: 120px; top: -120px;
+  background: linear-gradient(to bottom, transparent, rgba(45, 212, 191, 0.07), transparent);
+  animation: vt-scan 1.6s ease-in-out infinite; will-change: transform;
+}
+@keyframes vt-scan { to { transform: translateY(calc(100vh + 120px)); } }
+
+.vt-stage { perspective: 640px; width: 96px; height: 96px; }
+.vt-cube { position: relative; width: 96px; height: 96px; transform-style: preserve-3d; }
+.vt-face {
+  position: absolute; inset: 0; border: 1.5px solid rgba(45, 212, 191, 0.9);
+  background: rgba(45, 212, 191, 0.06); box-shadow: 0 0 18px rgba(45, 212, 191, 0.35), inset 0 0 18px rgba(45, 212, 191, 0.18);
+  backface-visibility: visible;
+}
+.vt-front { transform: translateZ(48px); }
+.vt-back { transform: rotateY(180deg) translateZ(48px); }
+.vt-right { transform: rotateY(90deg) translateZ(48px); }
+.vt-left { transform: rotateY(-90deg) translateZ(48px); }
+.vt-top { transform: rotateX(90deg) translateZ(48px); border-color: rgba(168, 85, 247, 0.9); }
+.vt-bottom { transform: rotateX(-90deg) translateZ(48px); border-color: rgba(168, 85, 247, 0.9); }
+.vt-lines { position: absolute; inset: 18px 16px; display: flex; flex-direction: column; gap: 9px; transform: translateZ(49px); }
+.vt-lines i { display: block; height: 4px; border-radius: 2px; background: rgba(110, 231, 183, 0.85); box-shadow: 0 0 8px rgba(52, 211, 153, 0.7); }
+.vt-lines i:nth-child(1) { width: 70%; height: 6px; }
+.vt-lines i:nth-child(3) { width: 85%; }
+.vt-lines i:nth-child(5) { width: 55%; }
+
+/* to 2D: the spinning cube squashes into a flat page, then its text lines write in */
+.vt-flatten { animation: vt-flatten 1.15s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both; }
+.vt-flatten .vt-lines { animation: vt-lines 0.5s ease-out 1.05s both; }
+@keyframes vt-flatten {
+  0% { transform: rotateX(-24deg) rotateY(-35deg) scale3d(1, 1, 1); }
+  45% { transform: rotateX(-24deg) rotateY(200deg) scale3d(1, 1, 1); }
+  100% { transform: rotateX(0deg) rotateY(360deg) scale3d(0.82, 1.12, 0.02); }
+}
+/* to 3D: a page loses its lines, extrudes into a cube and keeps spinning while the room loads */
+.vt-extrude { animation: vt-extrude 0.9s cubic-bezier(0.34, 1.4, 0.64, 1) 0.1s both, vt-spin 2.4s linear 1s infinite; }
+.vt-extrude .vt-lines { animation: vt-lines 0.35s ease-in reverse both; }
+@keyframes vt-extrude {
+  0% { transform: rotateX(0deg) rotateY(0deg) scale3d(0.82, 1.12, 0.02); }
+  100% { transform: rotateX(-24deg) rotateY(-35deg) scale3d(1, 1, 1); }
+}
+@keyframes vt-spin { from { transform: rotateX(-24deg) rotateY(-35deg); } to { transform: rotateX(-24deg) rotateY(325deg); } }
+@keyframes vt-lines { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+.vt-title { animation: vt-rise 0.5s ease-out 0.25s both; }
+@keyframes vt-rise { from { opacity: 0; transform: translateY(6px); letter-spacing: 0.08em; } to { opacity: 1; transform: none; } }

@@ -1,7 +1,7 @@
 'use client';
-import { Suspense, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { Environment, Lightformer, Loader, PerformanceMonitor } from '@react-three/drei';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Environment, Lightformer, Loader, PerformanceMonitor, useProgress } from '@react-three/drei';
 import * as THREE from 'three';
 import CameraRig from './CameraRig';
 import RoomEnvironment from './models/RoomEnvironment';
@@ -10,12 +10,50 @@ import ShishaPlaceholder from './models/ShishaPlaceholder';
 import LaptopPlaceholder from './models/LaptopPlaceholder';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 
+/** Flags the scene as ready once every asset is in and a few frames have been drawn (the view-switch overlay waits on it). */
+function ReadySignal() {
+  const frames = useRef(0);
+  const active = useProgress((p) => p.active);
+  useFrame(() => {
+    if (active || frames.current > 3) return;
+    if (++frames.current > 3) usePortfolioStore.getState().setSceneReady(true);
+  });
+  useEffect(() => () => usePortfolioStore.getState().setSceneReady(false), []);
+  return null;
+}
+
+/**
+ * Holds the render loop until every asset has mounted, then compiles all shaders with compileAsync (KHR_parallel_shader_compile).
+ * Without this the first frame compiles them synchronously: a ~4 s freeze of the whole page (overlay animations included).
+ */
+function Precompile({ onDone }: { onDone: () => void }) {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  const active = useProgress((p) => p.active);
+  const started = useRef(false);
+  useEffect(() => {
+    if (active || started.current) return;
+    started.current = true;
+    // a beat for the separately-suspended models (avatar, shisha) to attach once their cached GLBs resolve
+    const t = setTimeout(() => {
+      gl.compileAsync(scene, camera).catch(() => {}).finally(onDone);
+    }, 150);
+    return () => clearTimeout(t);
+  }, [active, gl, scene, camera, onDone]);
+  return null;
+}
+
 export default function SceneCanvas() {
+  const [frameloop, setFrameloop] = useState<'never' | 'always'>('never');
+  const [startLoop] = useState(() => () => setFrameloop('always'));
+  const transitioning = usePortfolioStore((s) => s.viewTransition !== null);
   // adaptive resolution: full sharpness by default; only steps down toward 1x if the frame rate stays very low
   const [dpr, setDpr] = useState(() => (typeof window === 'undefined' ? 1.5 : Math.min(window.devicePixelRatio || 1, 2)));
   return (
     <div className="absolute inset-0">
       <Canvas
+        frameloop={frameloop}
         dpr={dpr}
         // zoomed in on something: a click on empty space (walls, floor, furniture without an action) goes back to the lounge.
         // R3F only reports a miss for a real click (pointer moved <= 2 px), so orbiting with a drag never triggers it, and
@@ -49,10 +87,13 @@ export default function SceneCanvas() {
           <Suspense fallback={null}><AvatarPlaceholder /></Suspense>
           <Suspense fallback={null}><ShishaPlaceholder /></Suspense>
           <LaptopPlaceholder />
+          <ReadySignal />
+          <Precompile onDone={startLoop} />
         </Suspense>
       </Canvas>
       {/* DOM loader: a 3D <Html> fallback unmounts during render and trips a React dev warning */}
-      <Loader containerStyles={{ background: '#130e1f' }} barStyles={{ background: '#2dd4bf' }} dataStyles={{ color: '#94a3b8', fontSize: '12px' }} dataInterpolation={(p) => `Lighting the coals… ${p.toFixed(0)}%`} />
+      {/* during a 3D/2D switch the transition overlay shows progress itself */}
+      {!transitioning && <Loader containerStyles={{ background: '#130e1f' }} barStyles={{ background: '#2dd4bf' }} dataStyles={{ color: '#94a3b8', fontSize: '12px' }} dataInterpolation={(p) => `Lighting the coals… ${p.toFixed(0)}%`} />}
     </div>
   );
 }

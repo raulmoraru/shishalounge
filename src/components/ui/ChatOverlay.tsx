@@ -65,7 +65,7 @@ export default function ChatOverlay() {
           className="flex items-center gap-2 rounded-2xl border border-white/10 bg-[#0b0f19]/85 p-1.5 pl-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-xl transition focus-within:border-teal-400/60 focus-within:ring-2 focus-within:ring-teal-400/15"
         >
           <input
-            ref={field} value={input} onChange={(e) => setInput(e.target.value)}
+            ref={field} value={input} onChange={(e) => setInput(e.target.value)} maxLength={600}
             onKeyDown={(e) => { if (e.key === 'Escape') field.current?.blur(); }}
             disabled={isStreaming} placeholder={isStreaming ? t.chat.answering : t.chat.placeholder} aria-label={t.chat.message}
             className="min-w-0 flex-1 bg-transparent py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500 disabled:opacity-60"

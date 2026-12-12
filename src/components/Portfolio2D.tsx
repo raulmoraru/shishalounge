@@ -19,14 +19,9 @@ function SectionTitle({ id, icon: Icon, children }: { id: string; icon: typeof L
   );
 }
 
-/** Opens the 3D lounge and flies the camera to where this project lives in the room. */
-function inspectIn3D(p: Project) {
-  const st = usePortfolioStore.getState();
-  st.setViewMode('3d');
-  if (p.tab) st.setLaptopTab(p.tab);
-  // give the canvas a beat to mount at the lounge framing, so the visitor sees the camera travel to the object
-  if (p.focus !== 'lounge') setTimeout(() => usePortfolioStore.getState().setCameraTarget(p.focus), 900);
-}
+const origin = (e: React.MouseEvent) => ({ x: e.clientX, y: e.clientY });
+/** Opens the 3D lounge (animated), then flies the camera to where this project lives in the room. */
+const inspectIn3D = (p: Project, e: React.MouseEvent) => usePortfolioStore.getState().switchView('3d', { origin: origin(e), focus: p.focus, tab: p.tab });
 
 /** The docked "Ask Raul's AI" drawer: right side on desktop, bottom sheet on phones. Same chat (and history) as the 3D lounge. */
 function ChatDrawer() {
@@ -79,7 +74,7 @@ function ChatDrawer() {
         )}
         <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="m-3 mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-[#090d16] p-1.5 pl-3.5 focus-within:border-emerald-400/60">
           <input
-            ref={field} value={input} onChange={(e) => setInput(e.target.value)} disabled={streaming}
+            ref={field} value={input} onChange={(e) => setInput(e.target.value)} maxLength={600} disabled={streaming}
             placeholder={streaming ? t.chat.answering : t.chat.placeholder} aria-label={t.chat.message}
             className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 disabled:opacity-60"
           />
@@ -93,7 +88,12 @@ function ChatDrawer() {
 /** 2D executive CV: same content as the 3D lounge, as a fast, scannable page. No WebGL at all. */
 export default function Portfolio2D() {
   const cv = useCV(), t = useT();
-  const setView = usePortfolioStore((s) => s.setViewMode);
+  // warm the 3D bundle and its models while the visitor reads, so switching back only pays for building the scene
+  useEffect(() => {
+    const id = setTimeout(() => { void import('@/components/scene/SceneCanvas'); }, 2500);
+    return () => clearTimeout(id);
+  }, []);
+  const switchView = usePortfolioStore((s) => s.switchView);
   const openChat = usePortfolioStore((s) => s.setChatDrawerOpen);
   const pill = 'flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/70';
   const social = 'flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 transition hover:border-emerald-400/40 hover:text-white';
@@ -117,7 +117,7 @@ export default function Portfolio2D() {
           </div>
           <p className="mt-6 max-w-3xl text-[15px] leading-relaxed text-slate-300 md:text-base">{cv.summary}</p>
           <div className="mt-8 flex flex-wrap items-center gap-2.5">
-            <button onClick={() => setView('3d')} className={`${pill} bg-emerald-500 text-emerald-950 shadow-[0_8px_30px_-10px_rgba(16,185,129,0.7)] hover:bg-emerald-400`}><Box size={16} />{t.cv.switch3d}</button>
+            <button onClick={(e) => switchView('3d', { origin: origin(e) })} className={`${pill} bg-emerald-500 text-emerald-950 shadow-[0_8px_30px_-10px_rgba(16,185,129,0.7)] hover:bg-emerald-400`}><Box size={16} />{t.cv.switch3d}</button>
             <button onClick={() => openChat(true)} className={`${pill} border border-white/10 bg-white/[0.04] text-white hover:border-emerald-400/40`}><MessageSquare size={16} />{t.cv.askAi}</button>
             <span className="flex gap-2">
               <a href={PROFILE.github} target="_blank" rel="noreferrer" aria-label="GitHub" className={social}><Github size={17} /></a>
@@ -169,7 +169,7 @@ export default function Portfolio2D() {
                 <div className="mt-4 flex flex-wrap gap-1.5">
                   {p.tags.map((tag) => <span key={tag} className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-slate-300">{tag}</span>)}
                 </div>
-                <button onClick={() => inspectIn3D(p)} className="mt-4 flex h-9 w-fit items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 text-xs font-medium text-emerald-300 transition hover:bg-emerald-400/10">
+                <button onClick={(e) => inspectIn3D(p, e)} className="mt-4 flex h-9 w-fit items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 text-xs font-medium text-emerald-300 transition hover:bg-emerald-400/10">
                   <Scan size={14} />{t.cv.inspect3d}
                 </button>
               </article>

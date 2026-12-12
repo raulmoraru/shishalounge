@@ -219,7 +219,7 @@ export const UI = {
       arch: [
         'Next.js App Router, React Three Fiber and drei render the lounge. A Zustand store holds the camera target, avatar state, view mode, language and chat.',
         'Sending a message sets the avatar to inhaling. The first streamed token switches it to exhaling for 900 ms, then speaking until the stream ends, then idle.',
-        '/api/chat streams from OpenAI or Gemini when a key is set, otherwise from a keyword-based mock, and answers in the language you picked. The persona comes from src/data/cvData.ts.',
+        '/api/chat matches your question against a hand-written answer bank in both languages and types the best answer out live, with follow-ups ("tell me more") and rate limits. Set an OpenAI or Gemini key and it switches to a real model, with a daily budget cap.',
         'The 2D view unmounts the WebGL canvas completely, so it costs no GPU at all.',
       ],
     },
@@ -251,7 +251,7 @@ export const UI = {
       arch: [
         'Lounge-ul e randat cu Next.js App Router, React Three Fiber și drei. Un store Zustand ține ținta camerei, starea avatarului, modul de afișare, limba și chatul.',
         'Când trimiți un mesaj, avatarul trage un fum. Primul token primit în stream îl face să expire fumul timp de 900 ms, apoi vorbește până se termină stream-ul și revine la relaxare.',
-        '/api/chat face streaming din OpenAI sau Gemini când există o cheie API, altfel dintr-un mock bazat pe cuvinte cheie, și răspunde în limba aleasă. Persona vine din src/data/cvData.ts.',
+        '/api/chat potrivește întrebarea ta cu o bancă de răspunsuri scrise de mână, în ambele limbi, și scrie live cel mai bun răspuns, cu continuări („spune-mi mai mult”) și limite de utilizare. Cu o cheie OpenAI sau Gemini trece pe un model real, cu un plafon zilnic de buget.',
         'Modul 2D demontează complet canvas-ul WebGL, deci nu consumă deloc GPU.',
       ],
     },
