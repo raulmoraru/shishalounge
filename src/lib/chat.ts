@@ -1,4 +1,5 @@
 import { usePortfolioStore } from '@/store/usePortfolioStore';
+import { UI } from '@/data/cvData';
 
 const uid = () => Math.random().toString(36).slice(2);
 
@@ -15,7 +16,7 @@ export async function sendMessage(text: string) {
   let first = true;
   try {
     const history = usePortfolioStore.getState().messages.filter((m) => m.id !== aid).map(({ role, content }) => ({ role, content }));
-    const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) });
+    const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history, locale: usePortfolioStore.getState().locale }) });
     if (!res.ok || !res.body) throw new Error('bad response');
     const reader = res.body.getReader();
     const dec = new TextDecoder();
@@ -32,7 +33,7 @@ export async function sendMessage(text: string) {
       usePortfolioStore.getState().appendToMessage(aid, dec.decode(value, { stream: true }));
     }
   } catch {
-    usePortfolioStore.getState().appendToMessage(aid, 'Connection dropped. Try again.');
+    usePortfolioStore.getState().appendToMessage(aid, UI[usePortfolioStore.getState().locale].chat.dropped);
   } finally {
     clearTimeout(timer);
     usePortfolioStore.getState().setStreaming(false);

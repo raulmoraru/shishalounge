@@ -13,7 +13,7 @@ import {
 } from 'three';
 import { fromCanvas } from './holdState';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
-import { SHISHA_SPECS } from '@/data/cvData';
+import { CV } from '@/data/cvData';
 import Smoke from './Smoke';
 import { HOSE_REST_LOCAL, HOSE_REST_WORLD, SHISHA_POS, gripWorld, hold, hoseSync, mouthWorld } from './holdState';
 
@@ -84,6 +84,7 @@ export default function ShishaPlaceholder() {
   const state = usePortfolioStore((s) => s.avatarState);
   const setTarget = usePortfolioStore((s) => s.setCameraTarget);
   const target = usePortfolioStore((s) => s.cameraTarget);
+  const locale = usePortfolioStore((s) => s.locale);
   const [hover, setHover] = useState(false);
   useCursor(hover);
 
@@ -226,7 +227,7 @@ transformed.y += wv(position.xz)*uAmp;`);
       </mesh>
       {/* Html stays mounted (toggling it mounts/unmounts a React root and throws removeChild errors) */}
       <StableHtml position={[0, 1.2, 0]} center style={{ pointerEvents: 'none' }}>
-        <div className={`whitespace-nowrap rounded-full border border-white/10 bg-slate-950/80 px-3 py-1 text-xs text-amber-200 backdrop-blur-md transition-opacity ${hover || target === 'shisha' ? 'opacity-100' : 'opacity-0'}`}>{SHISHA_SPECS}</div>
+        <div className={`whitespace-nowrap rounded-full border border-white/10 bg-slate-950/80 px-3 py-1 text-xs text-amber-200 backdrop-blur-md transition-opacity ${hover || target === 'shisha' ? 'opacity-100' : 'opacity-0'}`}>{CV[locale].shishaSpecs}</div>
       </StableHtml>
     </group>
   );

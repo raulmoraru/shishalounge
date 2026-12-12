@@ -1,13 +1,12 @@
 'use client';
 // Placeholder for room-static.glb. Keep the clickable "poster" node in the GLB (camera target 'poster').
 // Dressing (lamp, plants, shelf, window, cushions, rug) are plain primitives so they can be baked into the GLB later.
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { RoundedBox, useCursor } from '@react-three/drei';
-import { useMemo } from 'react';
 import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three';
 import { fromCanvas } from './holdState';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
-import { PROFILE } from '@/data/cvData';
+import { CV, PROFILE, type Locale } from '@/data/cvData';
 import CameraGear from './CameraGear';
 import PcSetup from './PcSetup'
 import MonsterCan from './MonsterCan'
@@ -79,60 +78,65 @@ function NightWindow() {
 }
 
 
-/** Always-visible board face: who I am + the stack at a glance (full detail shows when zoomed). */
-function usePosterTexture() {
-  return useMemo(() => {
+/** The wall board: who I am + the stack at a glance, drawn in the visitor's language (redrawn when it changes). */
+function usePosterTexture(locale: Locale) {
+  const tex = useMemo(() => {
+    const cv = CV[locale];
     const W = 1440, H = 880;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d')!;
+    /** Draw `text` in `font` (with `{s}` for the size), shrinking the size until it fits `maxW`. */
+    const fit = (text: string, x: number, y: number, font: string, size: number, maxW: number) => {
+      let px = size; g.font = font.replace('{s}', String(px));
+      while (g.measureText(text).width > maxW && px > size * 0.6) { px -= 1; g.font = font.replace('{s}', String(px)); }
+      g.fillText(text, x, y);
+    };
     const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#16102a'); bg.addColorStop(1, '#0c1a26');
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
     g.strokeStyle = 'rgba(168,85,247,0.55)'; g.lineWidth = 4; g.strokeRect(24, 24, W - 48, H - 48);
     g.fillStyle = '#f1f5f9'; g.font = '800 92px system-ui, sans-serif'; g.fillText(PROFILE.name.toUpperCase(), 70, 140);
-    g.fillStyle = '#2dd4bf'; g.font = '600 38px system-ui, sans-serif'; g.fillText('Frontend · Full-Stack · AI Tooling', 70, 200);
-    g.fillStyle = '#64748b'; g.font = '500 30px system-ui, sans-serif'; g.fillText('Enterprise cybersecurity web apps · OPSWAT · ' + PROFILE.location, 70, 250);
+    g.fillStyle = '#2dd4bf'; fit(cv.posterTagline, 70, 200, '600 {s}px system-ui, sans-serif', 38, W - 140);
+    g.fillStyle = '#64748b'; fit(cv.posterLine, 70, 250, '500 {s}px system-ui, sans-serif', 30, W - 140);
     g.fillStyle = 'rgba(148,163,184,0.25)'; g.fillRect(70, 280, W - 140, 3);
-    const cols: [string, string, string[]][] = [
-      ['FRONTEND', '#38bdf8', ['React', 'TypeScript', 'Angular', 'Micro-Frontends', 'SCSS']],
-      ['AI TOOLING', '#a855f7', ['Claude Code', 'Agent Skills', 'AI Orchestrators', 'Cost Optimization']],
-      ['BACKEND & CI/CD', '#fb923c', ['REST APIs', 'ABAC / RBAC', 'DB Migrations', 'CI/CD', 'Vitest']],
-    ];
     const card = (x: number, y: number, w: number, h: number, r: number) => {
       g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
     };
-    // bullets: 31 px (15 % under the old 36 px) on a 1.45 line pitch, each column on its own dark card for contrast
-    const ITEM = 31, PITCH = Math.round(ITEM * 1.45);
-    cols.forEach(([h, col, items], i) => {
-      const x = 70 + i * 440, w = 420;
+    // bullets: 31 px on a 1.45 line pitch, each column on its own dark card for contrast against the neon rim light
+    const ITEM = 31, PITCH = Math.round(ITEM * 1.45), COL = ['#38bdf8', '#a855f7', '#fb923c'];
+    cv.skills.forEach((grp, i) => {
+      const x = 70 + i * 440, w = 420, col = COL[i % COL.length];
       card(x, 306, w, 392, 18); g.fillStyle = 'rgba(11, 15, 25, 0.65)'; g.fill();
       g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 2; g.stroke();
       g.fillStyle = col; g.fillRect(x, 306 + 18, 4, 40);
-      g.font = '700 32px system-ui, sans-serif'; g.fillText(h, x + 26, 356);
-      g.fillStyle = '#e2e8f0'; g.font = `500 ${ITEM}px system-ui, sans-serif`;
-      items.forEach((t, k) => g.fillText('›  ' + t, x + 26, 420 + k * (PITCH + 8)));
+      fit(grp.poster, x + 26, 356, '700 {s}px system-ui, sans-serif', 32, w - 44);
+      g.fillStyle = '#e2e8f0';
+      grp.posterItems.slice(0, 5).forEach((t, k) => fit('›  ' + t, x + 26, 420 + k * (PITCH + 8), `500 {s}px system-ui, sans-serif`, ITEM, w - 44));
     });
     g.fillStyle = 'rgba(45,212,191,0.12)'; g.fillRect(70, 720, W - 140, 90);
-    g.fillStyle = '#5eead4'; g.font = '700 34px system-ui, sans-serif';
-    g.fillText('5+ yrs  ·  83k+ legacy lines retired  ·  11 repos  ·  0 downtime', 100, 778);
+    g.fillStyle = '#5eead4';
+    fit(locale === 'ro' ? '5+ ani  ·  83k+ linii legacy eliminate  ·  11 repo-uri  ·  0 downtime' : '5+ yrs  ·  83k+ legacy lines retired  ·  11 repos  ·  0 downtime', 100, 778, '700 {s}px system-ui, sans-serif', 34, W - 200);
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
     return t;
-  }, []);
+  }, [locale]);
+  useEffect(() => () => tex.dispose(), [tex]);
+  return tex;
 }
 
 export default function RoomEnvironment() {
   const setTarget = usePortfolioStore((s) => s.setCameraTarget);
   const [hover, setHover] = useState(false);
-  const posterTex = usePosterTexture();
+  const locale = usePortfolioStore((s) => s.locale);
+  const posterTex = usePosterTexture(locale);
   useCursor(hover);
 
   return (
     <group name="RoomEnvironment">
       {/* shell */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[12, 12]} /><Mat c="#2a1d22" r={0.55} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 2.7]} receiveShadow><planeGeometry args={[12, 16]} /><Mat c="#2a1d22" r={0.55} /></mesh>
       <mesh position={[0, 2, -1.3]} receiveShadow><boxGeometry args={[12, 4, 0.1]} /><Mat c="#2d2339" /></mesh>
       <mesh position={[-4.2, 2, 3.7]} receiveShadow><boxGeometry args={[0.1, 4, 10]} /><Mat c="#2a2142" /></mesh>
       <mesh position={[4.2, 2, 3.7]} receiveShadow><boxGeometry args={[0.1, 4, 10]} /><Mat c="#1f2c3d" /></mesh>
-      <mesh position={[0, 4.05, 3]}><boxGeometry args={[12, 0.1, 10]} /><Mat c="#1a1424" /></mesh>
+      <mesh position={[0, 4.05, 3.7]}><boxGeometry args={[12, 0.1, 10]} /><Mat c="#1a1424" /></mesh>
       <Shelf />
       <CameraGear />
       <PcSetup />

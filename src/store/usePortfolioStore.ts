@@ -4,6 +4,8 @@ export type CameraTarget = 'lounge' | 'laptop' | 'shisha' | 'poster';
 export type AvatarState = 'idle' | 'inhaling' | 'exhaling' | 'speaking' | 'coughing';
 export type ActiveModal = 'none' | 'cv-pdf' | 'laptop-mobile' | 'architecture';
 export type LaptopTab = 'Experience' | 'Featured Projects' | 'Tech Stack';
+export type ViewMode = '3d' | '2d';
+export type Locale = 'en' | 'ro';
 export interface ChatMessage { id: string; role: 'user' | 'assistant'; content: string }
 
 interface PortfolioState {
@@ -33,6 +35,14 @@ interface PortfolioState {
   /** Bumped by Esc: the camera rig re-frames the current target, even after a manual orbit in the lounge. */
   viewNonce: number;
   resetView: () => void;
+  /** 3D lounge (default on every screen size) or the 2D executive CV. In 2D the WebGL canvas is unmounted entirely. */
+  viewMode: ViewMode;
+  setViewMode: (m: ViewMode) => void;
+  locale: Locale;
+  setLocale: (l: Locale) => void;
+  /** 2D view: the docked "Ask Raul's AI" drawer. */
+  chatDrawerOpen: boolean;
+  setChatDrawerOpen: (v: boolean) => void;
 }
 
 let seq = 0, clicks = 0, lastClick = 0;
@@ -84,4 +94,14 @@ export const usePortfolioStore = create<PortfolioState>()((set, get) => ({
   setStatsOpen: (statsOpen) => set({ statsOpen }),
   viewNonce: 0,
   resetView: () => set((s) => ({ cameraTarget: 'lounge', isLaptopFlipped: false, viewNonce: s.viewNonce + 1, activeModal: s.activeModal === 'laptop-mobile' ? 'none' : s.activeModal })),
+  viewMode: '3d',
+  // entering 3D always remounts the scene at the lounge framing; leaving it drops 3D-only UI state
+  setViewMode: (viewMode) => set((s) => (viewMode === s.viewMode ? {} : {
+    viewMode, cameraTarget: 'lounge', isLaptopFlipped: false, statsOpen: false, chatDrawerOpen: false,
+    activeModal: s.activeModal === 'laptop-mobile' ? 'none' : s.activeModal,
+  })),
+  locale: 'en',
+  setLocale: (locale) => set({ locale }),
+  chatDrawerOpen: false,
+  setChatDrawerOpen: (chatDrawerOpen) => set({ chatDrawerOpen }),
 }));
