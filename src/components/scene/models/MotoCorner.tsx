@@ -1,13 +1,15 @@
 'use client';
 // The motorcycle corner on the left wall: a blue floor mat where the bike will stand, a black carbon helmet with two red
 // pinstripes on a wall bracket, and a black-and-white one-piece leather race suit on a hanger. Primitives only; the
-// motorcycle itself comes later as a model and stands on the mat (MOTO_BAY).
-import { useEffect, useMemo, useState } from 'react';
+// motorcycle (MotoR1, generated from a photo of the real bike) stands on the mat (MOTO_BAY).
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useCursor } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 import { fromCanvas } from './holdState';
-import { BackSide, BufferGeometry, CanvasTexture, ExtrudeGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace } from 'three';
+import MotoR1 from './MotoR1';
+import Tier from '../Tier';
+import { BackSide, BufferGeometry, Object3D, CanvasTexture, ExtrudeGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace } from 'three';
 
 /** Floor area kept free for the motorcycle (x/z, metres). The cats walk around it. */
 export const MOTO_BAY = { x: -3.5, z: 0.55, w: 1.3, d: 2.7 }; // back part of the left wall, where the camera can see it
@@ -165,6 +167,18 @@ function RaceSuit() {
   );
 }
 
+/** Spot over the bike, aimed at its middle. No shadow map: the room's main light already casts the bike's shadow. */
+function ShowroomLight() {
+  const { x, z } = MOTO_BAY;
+  const target = useMemo(() => { const o = new Object3D(); o.position.set(x, 0.6, z); return o; }, [x, z]);
+  return (
+    <>
+      <primitive object={target} />
+      <spotLight position={[x + 1.4, 2.8, z + 1.2]} target={target} color="#f4f1ea" intensity={14} angle={0.55} penumbra={0.6} distance={6} decay={1.6} />
+    </>
+  );
+}
+
 export default function MotoCorner() {
   const { x, z, w, d } = MOTO_BAY;
   const [hover, setHover] = useState(false);
@@ -185,6 +199,11 @@ export default function MotoCorner() {
       {/* blue floor mat with a darker border */}
       <mesh position={[x, 0.006, z]} receiveShadow><boxGeometry args={[w, 0.012, d]} /><meshStandardMaterial color="#14306b" roughness={0.97} /></mesh>
       <mesh position={[x, 0.0125, z]} receiveShadow><boxGeometry args={[w - 0.12, 0.002, d - 0.12]} /><meshStandardMaterial color="#1f4596" roughness={0.97} /></mesh>
+
+      {/* the bike, nose toward the room's front and turned a little out so the camera sees its face and left flank */}
+      <group position={[x, 0.0135, z]} rotation={[0, 0.2, 0]}><Suspense fallback={null}><MotoR1 /></Suspense></group>
+      {/* neutral showroom key light from above the room side, so the grey paint reads grey instead of lounge-purple */}
+      <Tier min="medium"><ShowroomLight /></Tier>
 
       {/* light bar over the display */}
       <mesh position={[WALL_X + 0.03, 2.62, z]}><boxGeometry args={[0.04, 0.025, 1.8]} /><meshStandardMaterial color="#cfe0ff" emissive="#cfe0ff" emissiveIntensity={1.2} /></mesh>
