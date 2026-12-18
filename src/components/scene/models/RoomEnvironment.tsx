@@ -116,7 +116,7 @@ function usePosterTexture(locale: Locale) {
     });
     g.fillStyle = 'rgba(45,212,191,0.12)'; g.fillRect(70, 720, W - 140, 90);
     g.fillStyle = '#5eead4';
-    fit(locale === 'ro' ? '5+ ani  ·  83k+ linii legacy eliminate  ·  11 repo-uri  ·  0 downtime' : '5+ yrs  ·  83k+ legacy lines retired  ·  11 repos  ·  0 downtime', 100, 778, '700 {s}px system-ui, sans-serif', 34, W - 200);
+    fit(locale === 'ro' ? '5+ ani  ·  83k+ linii legacy eliminate  ·  2.165 commit-uri în 2026  ·  0 downtime' : '5+ yrs  ·  83k+ legacy lines retired  ·  2,165 commits in 2026  ·  0 downtime', 100, 778, '700 {s}px system-ui, sans-serif', 34, W - 200);
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
     return t;
   }, [locale]);

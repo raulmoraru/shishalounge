@@ -34,11 +34,11 @@ export const FAQ: FaqTopic[] = [
     answers: {
       en: [
         "I'm Raul, a Software Engineer II at OPSWAT in Timișoara. I'm the sole frontend owner of MetaDefender Software Supply Chain, which I rewrote from the ground up in `React` and `TypeScript`. Around that I build AI tooling for our engineers and mentor people. Five-plus years of enterprise cybersecurity UIs.",
-        "Short version: frontend architect who doesn't stop at the frontend. I've worked across 11 repos, from backend access control to a signed OS update daemon, and I build the AI workflows my team uses daily. Started as an intern on Angular in 2021, now I own a product's whole frontend.",
+        "Short version: frontend architect who doesn't stop at the frontend. I've worked across 23 repos this year, from backend access control to a signed OS update daemon, and I build the AI workflows my team uses daily. Started as an intern on Angular in 2021, now I own a product's whole frontend.",
       ],
       ro: [
         'Sunt Raul, Software Engineer II la OPSWAT, în Timișoara. Sunt singurul responsabil de frontend pentru MetaDefender Software Supply Chain, pe care l-am rescris de la zero în `React` și `TypeScript`. Pe lângă asta construiesc unelte AI pentru inginerii noștri și fac mentorat. Peste 5 ani de interfețe enterprise de securitate cibernetică.',
-        'Pe scurt: arhitect frontend care nu se oprește la frontend. Am lucrat în 11 repo-uri, de la controlul accesului în backend până la un daemon semnat de update al sistemului de operare, și construiesc workflow-urile AI pe care echipa mea le folosește zilnic. Am început ca intern pe Angular în 2021, acum îmi asum tot frontendul unui produs.',
+        'Pe scurt: arhitect frontend care nu se oprește la frontend. Anul acesta am lucrat în 23 de repo-uri, de la controlul accesului în backend până la un daemon semnat de update al sistemului de operare, și construiesc workflow-urile AI pe care echipa mea le folosește zilnic. Am început ca intern pe Angular în 2021, acum îmi asum tot frontendul unui produs.',
       ],
     },
   },
@@ -85,6 +85,32 @@ export const FAQ: FaqTopic[] = [
     },
   },
   {
+    id: 'year',
+    keywords: ['2026', 'this year', 'last year', 'your year', 'in numbers', 'numbers', 'stats', 'statistic', 'commits', 'pull request', '=prs', 'how productive', 'productiv', 'output', 'what did you ship', 'did you ship', 'shipped', 'anul acesta', 'anul asta', 'anul trecut', 'cifre', 'statistici', 'ce ai livrat', 'livrat'],
+    answers: {
+      en: [
+        "2026 in numbers:\n- **2,165** commits across **23** repos\n- **281** merged pull requests, **173** PR reviews\n- **351** tickets resolved, **196** of them bugs\n- **76%** of my commits co-authored with `Claude Code`\n\nThe big milestone: in July the rewritten MDSSC app replaced the legacy one completely. The rest of the year was features on top of it.",
+        "What I shipped in 2026, roughly in order: finished the MDSSC v2 rewrite and deleted the legacy app, moved our repos from Bitbucket + TeamCity to GitHub + GitHub Actions, then a run of features: CycloneDX / SPDX SBOM export, CVE false positives with VEX import, Hugging Face model scanning, Nexus container scanning, scan comparison and scan-by-URL. Plus RBAC in the UI and team-wide Claude Code skills.",
+      ],
+      ro: [
+        '2026 în cifre:\n- **2.165** de commit-uri în **23** de repo-uri\n- **281** de pull request-uri integrate, **173** de review-uri de PR\n- **351** de tichete rezolvate, **196** dintre ele bug-uri\n- **76%** dintre commit-uri co-scrise cu `Claude Code`\n\nMomentul mare: în iulie, aplicația MDSSC rescrisă a înlocuit complet aplicația veche. Restul anului au fost funcționalități construite peste ea.',
+        'Ce am livrat în 2026, cam în ordine: am terminat rescrierea MDSSC v2 și am șters aplicația veche, am mutat repo-urile de pe Bitbucket + TeamCity pe GitHub + GitHub Actions, apoi o serie de funcționalități: export SBOM CycloneDX / SPDX, false pozitive pentru CVE-uri cu import VEX, scanarea modelelor de pe Hugging Face, scanarea containerelor din Nexus, compararea scanărilor și scanare după URL. Plus RBAC în UI și skill-uri Claude Code pentru toată echipa.',
+      ],
+    },
+  },
+  {
+    id: 'features',
+    keywords: ['=sbom', 'cyclonedx', '=spdx', '=vex', 'false positive', 'fals poz', 'hugging face', 'huggingface', 'container', '=nexus', 'harbor', '=docker', 'supply chain', 'cve', 'vulnerab', 'cross-domain', 'cross domain', 'compare scan', 'feature', 'functionalit'],
+    answers: {
+      en: [
+        "MDSSC scans software supply chains, so most features are about what goes into your code and images. Ones I built this year:\n- **SBOM export** in CycloneDX and SPDX\n- **False positives:** mark a CVE as not affecting you, or import a VEX file\n- **AI models:** browse and scan private Hugging Face models\n- **Containers:** Nexus and Harbor registries\n- **Compare scans** and **scan a public repo or image by URL**\n\nAll of it end to end, often touching backend, DB and infrastructure too.",
+      ],
+      ro: [
+        'MDSSC scanează lanțul de aprovizionare software, deci majoritatea funcționalităților țin de ce intră în codul și imaginile tale. Cele construite de mine anul acesta:\n- **Export SBOM** în CycloneDX și SPDX\n- **False pozitive:** marchezi un CVE ca neaplicabil sau imporți un fișier VEX\n- **Modele AI:** navighezi și scanezi modele private de pe Hugging Face\n- **Containere:** registrele Nexus și Harbor\n- **Compararea scanărilor** și **scanarea unui repo sau a unei imagini publice după URL**\n\nToate cap-coadă, de multe ori cu backend, baze de date și infrastructură.',
+      ],
+    },
+  },
+  {
     id: 'hardest',
     keywords: ['hardest', '=hard', 'difficult', 'challeng', 'toughest', 'problem', 'struggle', 'greu', 'grea', 'dificil', 'provocar', 'problema', 'cea mai grea', 'cea mai dificila'],
     answers: {
@@ -119,10 +145,12 @@ export const FAQ: FaqTopic[] = [
       en: [
         'I build internal AI engineering tooling: custom instructions and skills for `Cursor` and `Claude Code`, multi-step orchestrators and an automated in-app tutorial generator. One command like "Fix <jira-ticket>" resolves the bug, records Before/After videos and posts them to Jira, tuned for token cost so it stays cheap to run.',
         "My take on AI tooling: it's only useful if it fits the team's real workflow. So I encode our conventions into instructions and skills, chain them into orchestrators for multi-step jobs, and keep an eye on token cost. The win isn't flashy demos, it's the boring tickets that close themselves.",
+        "How much I actually lean on it: in 2026, 76% of my 2,165 commits were co-authored with `Claude Code`, and from June on it's close to every commit. I also set it up for the team and wrote the shared skills: ticket to PR, bug fix with video proof, sprint estimates, and a tutorial generated from release notes.",
       ],
       ro: [
         'Construiesc unelte AI interne pentru ingineri: instrucțiuni și skill-uri custom pentru `Cursor` și `Claude Code`, orchestratoare în mai mulți pași și un generator automat de tutoriale în aplicație. O singură comandă, de tipul „Fix <jira-ticket>”, rezolvă bug-ul, înregistrează videoclipuri Before/After și le postează în Jira, cu costul în tokeni ținut mic.',
         'Părerea mea despre uneltele AI: sunt utile doar dacă se potrivesc cu workflow-ul real al echipei. Așa că transform convențiile noastre în instrucțiuni și skill-uri, le înlănțui în orchestratoare pentru sarcini în mai mulți pași și urmăresc costul în tokeni. Câștigul nu e un demo spectaculos, ci tichetele plictisitoare care se închid singure.',
+        'Cât mă bazez de fapt pe el: în 2026, 76% dintre cele 2.165 de commit-uri ale mele au fost co-scrise cu `Claude Code`, iar din iunie aproape fiecare commit. L-am configurat și pentru echipă și am scris skill-urile comune: de la tichet la PR, fix de bug cu dovadă video, estimări de sprint și un tutorial generat din release notes.',
       ],
     },
   },
@@ -174,8 +202,8 @@ export const FAQ: FaqTopic[] = [
     id: 'backend',
     keywords: ['backend', 'back-end', 'full stack', 'fullstack', 'full-stack', '=api', 'apis', 'database', '=db', 'baze de date', 'baza de date', 'server', 'graphql', '=rest'],
     answers: {
-      en: ["I'm frontend-first but not frontend-only. I've shipped across 11 repos: backend `ABAC` with DB migrations, REST/GraphQL integration, and a daemon for signed OS updates. When a feature needs a backend change, I'd rather make it than file a ticket and wait."],
-      ro: ['Sunt în primul rând pe frontend, dar nu doar pe frontend. Am livrat în 11 repo-uri: `ABAC` în backend cu migrări de baze de date, integrări REST/GraphQL și un daemon pentru update-uri semnate ale sistemului de operare. Când o funcționalitate cere o schimbare în backend, prefer s-o fac eu decât să deschid un tichet și să aștept.'],
+      en: ["I'm frontend-first but not frontend-only. I've shipped across 23 repos: backend `ABAC` with DB migrations, REST/GraphQL integration, and a daemon for signed OS updates. When a feature needs a backend change, I'd rather make it than file a ticket and wait."],
+      ro: ['Sunt în primul rând pe frontend, dar nu doar pe frontend. Am livrat în 23 de repo-uri: `ABAC` în backend cu migrări de baze de date, integrări REST/GraphQL și un daemon pentru update-uri semnate ale sistemului de operare. Când o funcționalitate cere o schimbare în backend, prefer s-o fac eu decât să deschid un tichet și să aștept.'],
     },
   },
   {
