@@ -1,7 +1,7 @@
 'use client';
 import { Suspense, memo, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, Loader, PerformanceMonitor, useProgress } from '@react-three/drei';
+import { Environment, Lightformer, PerformanceMonitor, useProgress } from '@react-three/drei';
 import * as THREE from 'three';
 import CameraRig from './CameraRig';
 import RoomEnvironment from './models/RoomEnvironment';
@@ -166,7 +166,6 @@ const SceneContent = memo(function SceneContent({ onReady }: { onReady: () => vo
 export default function SceneCanvas() {
   const [running, setRunning] = useState(false);
   const [startLoop] = useState(() => () => setRunning(true));
-  const transitioning = usePortfolioStore((s) => s.viewTransition !== null);
   const tier = useQuality((s) => s.tier);
   const cfg = TIER[tier];
   // anti-aliasing is fixed when the WebGL context is created: decided once, from the tier at mount
@@ -208,9 +207,7 @@ export default function SceneCanvas() {
         <Tier min="medium"><pointLight position={[0.65, 1.0, 1.7]} intensity={1.4} distance={3} color="#38bdf8" /></Tier>
         <SceneContent onReady={startLoop} />
       </Canvas>
-      {/* DOM loader: a 3D <Html> fallback unmounts during render and trips a React dev warning */}
-      {/* during a 3D/2D switch the transition overlay shows progress itself */}
-      {!transitioning && <Loader containerStyles={{ background: '#130e1f' }} barStyles={{ background: '#2dd4bf' }} dataStyles={{ color: '#94a3b8', fontSize: '12px' }} dataInterpolation={(p) => `Lighting the coals… ${p.toFixed(0)}%`} />}
+      {/* the loading screen is the DOM LoungeLoader (page.tsx): it also covers the time this chunk takes to download */}
     </div>
   );
 }

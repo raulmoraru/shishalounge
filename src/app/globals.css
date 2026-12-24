@@ -97,6 +97,66 @@ body { -webkit-font-smoothing: antialiased; }
 .vt-title { animation: vt-rise 0.5s ease-out 0.25s both; }
 @keyframes vt-rise { from { opacity: 0; transform: translateY(6px); letter-spacing: 0.08em; } to { opacity: 1; transform: none; } }
 
+/* ---- first-visit lounge loader (LoungeLoader.tsx): a neon sign that lights tube by tube ---- */
+.ll-root { position: fixed; inset: 0; z-index: 90; overflow: hidden; background: #0a0712; }
+.ll-haze {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(40% 35% at 50% 42%, rgba(45, 212, 191, 0.14), transparent 70%),
+    radial-gradient(30% 30% at 70% 60%, rgba(217, 70, 239, 0.1), transparent 70%),
+    radial-gradient(35% 30% at 28% 62%, rgba(255, 140, 50, 0.07), transparent 70%);
+  animation: ll-breathe 5s ease-in-out infinite alternate;
+}
+@keyframes ll-breathe { from { opacity: 0.7; } to { opacity: 1; } }
+.ll-floor { opacity: 0.55; }
+.ll-sign {
+  margin: 0; font-weight: 800; letter-spacing: 0.06em; line-height: 1; user-select: none;
+  font-size: clamp(3rem, 12vw, 7.5rem);
+}
+/* unlit glass tube: just its outline */
+.ll-tube {
+  display: inline-block; color: transparent; -webkit-text-stroke: 1.5px rgba(148, 163, 184, 0.18);
+  transition: color 0.2s, -webkit-text-stroke-color 0.2s;
+  --glow: #2dd4bf;
+}
+.ll-pink { --glow: #e879f9; }
+.ll-dot { --glow: #fb923c; }
+.ll-tube.ll-lit {
+  color: #f0fdfa; -webkit-text-stroke-color: transparent;
+  text-shadow: 0 0 6px var(--glow), 0 0 18px var(--glow), 0 0 42px var(--glow), 0 0 80px color-mix(in srgb, var(--glow) 60%, transparent);
+  animation: ll-flicker 0.7s steps(1, end) both, ll-buzz 7s 1.2s infinite;
+}
+.ll-pink.ll-lit { color: #fdf4ff; }
+.ll-dot.ll-lit { color: #fff7ed; }
+/* the stutter of a neon tube striking, then an occasional buzz */
+@keyframes ll-flicker {
+  0% { opacity: 0.15; } 12% { opacity: 1; } 20% { opacity: 0.3; } 32% { opacity: 1; } 40% { opacity: 0.5; } 52%, 100% { opacity: 1; }
+}
+@keyframes ll-buzz { 0%, 96%, 100% { opacity: 1; } 97% { opacity: 0.55; } 98% { opacity: 1; } 99% { opacity: 0.75; } }
+.ll-bar {
+  background: linear-gradient(90deg, #2dd4bf, #e879f9 70%, #fb923c);
+  box-shadow: 0 0 10px rgba(45, 212, 191, 0.8), 0 0 24px rgba(232, 121, 249, 0.4);
+  transition: width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ll-step { animation: ll-step 0.35s ease-out both; }
+@keyframes ll-step { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* lifting: the sign flares, then the curtain dissolves upward into the room */
+.ll-leave { animation: ll-lift 1.05s cubic-bezier(0.6, 0, 0.2, 1) both; pointer-events: none; }
+.ll-leave .ll-sign { animation: ll-flare 1.05s cubic-bezier(0.3, 0, 0.2, 1) both; }
+@keyframes ll-flare {
+  0% { transform: none; filter: none; } 25% { transform: scale(1.03); filter: brightness(1.6); }
+  100% { transform: scale(1.12) translateY(-6vh); filter: brightness(1.2) blur(8px); opacity: 0; }
+}
+@keyframes ll-lift {
+  0%, 30% { opacity: 1; clip-path: inset(0 0 0 0); }
+  100% { opacity: 0; clip-path: inset(0 0 100% 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ll-tube.ll-lit, .ll-haze, .ll-step { animation: none; }
+  .ll-leave, .ll-leave .ll-sign { animation: vt-fade 0.5s ease both; }
+}
+html.gfx-lite .ll-leave .ll-sign { filter: none; }
+
 /* ---- Lite graphics (useQuality tier "low"): frosted glass over a live WebGL canvas re-blurs every frame, which weak GPUs
    pay for dearly. Swap it for near-opaque panels and skip the blur in the 3D<->2D dissolve. ---- */
 html.gfx-lite *, html.gfx-lite *::before, html.gfx-lite *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

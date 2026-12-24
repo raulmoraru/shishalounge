@@ -10,6 +10,7 @@ import Modals from '@/components/ui/Modals';
 import UrlSync from '@/components/UrlSync';
 import QualitySync from '@/components/QualitySync';
 import ViewTransition from '@/components/ui/ViewTransition';
+import LoungeLoader from '@/components/ui/LoungeLoader';
 
 const SceneCanvas = dynamic(() => import('@/components/scene/SceneCanvas'), { ssr: false });
 const Portfolio2D = dynamic(() => import('@/components/Portfolio2D'), { ssr: false });
@@ -29,6 +30,7 @@ export default function Home() {
           <ConversationCard />
           <BackPill />
           <ChatOverlay />
+          <LoungeLoader />
         </>
       ) : (
         <Portfolio2D />

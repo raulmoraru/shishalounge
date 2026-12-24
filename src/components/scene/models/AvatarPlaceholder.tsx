@@ -201,6 +201,11 @@ const HORNS: Record<string, number[]> = { Index: [0, 0.03, 0], Middle: [1.35, 1.
 const GRIP: Record<string, number[]> = { Index: [1.0, 1.25, 0.85], Middle: [1.1, 1.3, 0.9], Ring: [1.15, 1.35, 0.9], Pinky: [1.2, 1.4, 0.9], Thumb: [0.55, 0.6, 0.5] };
 interface FingerJoint { bone: Bone; bind: Quaternion; axis: Vector3; side: 'Left' | 'Right'; finger: string; j: number }
 type HandTarget = 'rest' | 'table' | 'mouth' | 'chest';
+// ---- entrance: hidden until the room is ready, then he drops from above onto the couch (squash, bounce, floor shockwave)
+const INTRO_DELAY = 0.55; // s after the scene is ready: the loader is half way through lifting
+const FALL_T = 0.78; // s of free fall
+const FALL_H = 3.4; // m above the seat: starts out of frame, above the camera
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const TABLE_DIR = new Vector3(-0.86, 0, 0.51); // from the seat toward the side table (horizontal)
 const MOUTH_LOCAL = new Vector3(0, 0.015, 0.1); // mouth position in the Head bone's space (model units)
 
@@ -231,6 +236,9 @@ export default function AvatarPlaceholder() {
   const ring = useRef<Mesh>(null);
   const glow = useRef<PointLight>(null);
   const root = useRef<Group>(null);
+  const shock = useRef<Mesh>(null);
+  // start: scene time the drop begins (-1 until the room is ready); skip: reduced motion, he is simply there
+  const intro = useRef({ start: -1, done: false, skip: reducedMotion() });
   const emitter = useRef<Group>(null);
   // hose handling
   const arm = useRef({ phase: 'rest' as 'rest' | 'toHose' | 'hold' | 'toTable', t0: 0, dragUntil: 0, holdStart: 0, pending: -1, prevState: 'idle' as AvatarState, talk: 0, tuck: 1, gaze: { x: 0, y: 0 }, ikW: 0, lean: 0, push: 0, gripR: 0, cough: 0, coughArm: 0, mouthW: 0, horns: 0, bang: 0, tgt: new Vector3(), seg: { id: 'rest' as HandTarget, from: new Vector3(), t0: -9, dur: 1 }, init: false, startHeld: false });
@@ -365,7 +373,8 @@ export default function AvatarPlaceholder() {
     poseIdx.current = 0;
     for (const n of BONES) { cur.current[n] = baked[0][n].clone(); from.current[n] = baked[0][n].clone(); g(n).quaternion.copy(baked[0][n]); }
     sync();
-    if (POSES[0].hose) Object.assign(arm.current, { phase: 'hold', holdStart: -9, ikW: 1, gripR: 1, init: false, startHeld: true }), (hold.w = 1);
+    // with the drop, the hose waits on the table (it can't follow him from the sky); he picks it up once he has landed
+    if (POSES[0].hose && intro.current.skip) Object.assign(arm.current, { phase: 'hold', holdStart: -9, ikW: 1, gripR: 1, init: false, startHeld: true }), (hold.w = 1);
   }, [model]);
 
   const handT = useRef<{ Left: Vector3; pole: Vector3 }[]>([]);
@@ -383,6 +392,48 @@ export default function AvatarPlaceholder() {
   useFrame(({ clock, pointer }, dt) => {
     const t = clock.elapsedTime;
     const d = MathUtils.damp;
+
+    // ---- entrance
+    const I = intro.current;
+    let dropY = 0;
+    if (!I.done) {
+      const st = usePortfolioStore.getState();
+      if (I.start < 0 && st.sceneReady && !st.viewTransition) I.start = t + (I.skip ? 0 : INTRO_DELAY);
+      const k = I.start < 0 ? -1 : t - I.start;
+      model.visible = k >= 0;
+      const ringMat = ring.current?.material as MeshStandardMaterial | undefined;
+      if (k >= 0 && I.skip) I.done = true;
+      else if (k < 0) dropY = FALL_H;
+      else if (k < FALL_T) {
+        const p = k / FALL_T;
+        dropY = FALL_H * (1 - p * p); // gravity: slow at the top, fastest at the cushion
+        const sy = 1 + 0.07 * p; // stretched by the speed
+        model.scale.set(AVATAR_SCALE / Math.sqrt(sy), AVATAR_SCALE * sy, AVATAR_SCALE / Math.sqrt(sy));
+        if (root.current) root.current.rotation.y = 0.9 * Math.pow(1 - p, 2); // a lazy quarter turn that settles as he lands
+      } else {
+        const tau = k - FALL_T;
+        const e = Math.exp(-6 * tau);
+        dropY = -0.075 * e * Math.sin(15 * tau); // sinks into the cushion, springs back
+        const sy = 1 - 0.11 * e * Math.cos(13 * tau); // squash on impact, wobbling out
+        model.scale.set(AVATAR_SCALE / Math.sqrt(sy), AVATAR_SCALE * sy, AVATAR_SCALE / Math.sqrt(sy));
+        if (root.current) root.current.rotation.y = 0;
+        if (ringMat) ringMat.emissiveIntensity = 1.5 + 7 * Math.exp(-4 * tau);
+        if (shock.current) {
+          const q = Math.min(1, tau / 0.9);
+          shock.current.visible = q < 1;
+          shock.current.scale.setScalar(0.35 + 2.4 * (1 - Math.pow(1 - q, 3)));
+          (shock.current.material as MeshBasicMaterial).opacity = 0.85 * Math.pow(1 - q, 2);
+        }
+        if (tau > 1.3) {
+          I.done = true;
+          model.scale.setScalar(AVATAR_SCALE);
+          if (ringMat) ringMat.emissiveIntensity = 1.5;
+          if (shock.current) shock.current.visible = false;
+        }
+      }
+    }
+    if (root.current) root.current.position.y = dropY; // before the IK below reads the bones' world positions
+    if (ring.current) ring.current.position.y = RUG_TOP + 0.01 - dropY; // the floor ring stays on the rug: it marks the landing spot
     const b = bones.current;
     const P = poses.current;
     const A = arm.current;
@@ -398,7 +449,7 @@ export default function AvatarPlaceholder() {
     const keep = !!POSES[poseIdx.current].hose && A.pending < 0;
     const startedDrag = state === 'inhaling' && A.prevState !== 'inhaling';
     A.prevState = state;
-    if (A.phase === 'rest' && state !== 'coughing' && (!idle || (keep && !trans.current.active))) { A.phase = 'toHose'; A.t0 = t; }
+    if (A.phase === 'rest' && I.done && state !== 'coughing' && (!idle || (keep && !trans.current.active))) { A.phase = 'toHose'; A.t0 = t; }
     if (A.phase === 'toHose' && t - A.t0 > 1.2) { A.phase = 'hold'; A.holdStart = t; A.dragUntil = state === 'inhaling' ? t + 1.3 : 0; }
     if (A.phase === 'hold' && startedDrag && t - A.holdStart > 0.1) A.dragUntil = t + 0.65 + 1.2; // lift (0.65 s) + hold at the lips (1.2 s)
     if (A.phase === 'hold' && idle && !keep && t > A.dragUntil && t - A.holdStart > 0.5) { A.phase = 'toTable'; A.t0 = t; }
@@ -504,8 +555,8 @@ export default function AvatarPlaceholder() {
         g('Spine').parent!.updateWorldMatrix(true, false);
         g('Spine').parent!.getWorldQuaternion(pq);
         g('Spine').quaternion.premultiply(tmp.copy(pq).invert().multiply(lq).multiply(pq));
-        if (root.current) root.current.position.set(BASE.x + D.x * A.lean * 0.1, 0, BASE.z + D.z * A.lean * 0.1);
-      } else if (root.current) root.current.position.copy(BASE);
+        if (root.current) root.current.position.set(BASE.x + D.x * A.lean * 0.1, dropY, BASE.z + D.z * A.lean * 0.1);
+      } else if (root.current) root.current.position.set(BASE.x, dropY, BASE.z);
 
       // ---- head: pose look-direction + organic sway, eased
       // gaze: drifts slowly toward the visitor's pointer (only while he is free to look around)
@@ -645,6 +696,11 @@ export default function AvatarPlaceholder() {
       />
       <mesh ref={ring} position={[0, RUG_TOP + 0.01, 0.2]} rotation={[-Math.PI / 2, 0, 0]}>
         <torusGeometry args={[0.6, 0.012, 8, 48]} /><meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={1.5} />
+      </mesh>
+      {/* landing shockwave across the rug (entrance only) */}
+      <mesh ref={shock} visible={false} position={[0, RUG_TOP + 0.015, 0.2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.55, 0.62, 64]} />
+        <meshBasicMaterial color="#7dd3fc" transparent opacity={0} depthWrite={false} toneMapped={false} />
       </mesh>
       <Tier min="high"><pointLight ref={glow} position={[-0.1, 1.4, 0.5]} color="#ffb347" distance={2} intensity={0.5} /></Tier>
       <group ref={emitter} position={[0, 1.38, 0.12]}>

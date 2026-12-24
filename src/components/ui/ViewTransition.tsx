@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { usePortfolioStore } from '@/store/usePortfolioStore';
 
 const COPY = {
-  en: { to3d: 'Entering the lounge', to2d: 'Flattening to 2D', sub3d: 'Lighting the coals · loading the room', sub2d: 'Folding the room into a page' },
-  ro: { to3d: 'Intrăm în lounge', to2d: 'Trecem în 2D', sub3d: 'Aprindem cărbunii · încărcăm camera', sub2d: 'Împăturim camera într-o pagină' },
+  en: { to3d: 'Entering the lounge', to2d: 'Flattening to 2D', sub3d: 'Turning on the neon · loading the room', sub2d: 'Folding the room into a page' },
+  ro: { to3d: 'Intrăm în lounge', to2d: 'Trecem în 2D', sub3d: 'Aprindem neonul · încărcăm camera', sub2d: 'Împăturim camera într-o pagină' },
 };
 
 /**
